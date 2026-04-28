@@ -1,7 +1,10 @@
 import {
   DiceRollRecord,
+  NpcChange,
   NpcMemoryRecord,
   PendingOperatorItem,
+  PendingRuling,
+  PendingWikiPage,
   PcSnapshot,
   SessionWriteup,
   TurnRecord,
@@ -126,27 +129,87 @@ function buildPartyStatus(
   writeup: SessionWriteup,
   _pcState: Record<string, PcSnapshot>
 ): string {
-  // TODO: Build table rows from writeup.partyStateChanges.characterStates
-  void writeup;
+  const { characterStates, location } = writeup.partyStateChanges;
+  const locationLink = location ? `[[${location}]]` : '—';
+
+  const rows = characterStates.map((cs) => {
+    const charLink = cs.wikiPath ? `[[${cs.wikiPath}|${cs.name}]]` : cs.name;
+    const statParts = Object.entries(cs.statChanges)
+      .map(([k, v]) => `${k}: ${String(v)}`)
+      .join(', ');
+    const stats = statParts || '—';
+    const notes = cs.notes ?? '—';
+    return `| ${charLink} | ${stats} | ${locationLink} | ${notes} |`;
+  });
+
+  if (rows.length === 0) {
+    rows.push('| *(none)* | — | — | — |');
+  }
+
   return [
     '## Party Status at End of Session',
-    '*(Update each PC\'s wiki page with these values before the next session)*',
+    "*(Update each PC's wiki page with these values before the next session)*",
     '',
     '| Character | Current Stats | Location | Notes |',
     '|-----------|--------------|----------|-------|',
-    '| *(see writeup)* | — | — | — |',
+    ...rows,
   ].join('\n');
 }
 
 function buildNpcUpdates(
   writeup: SessionWriteup,
   memories: NpcMemoryRecord[],
-  _sessionNumber: number
+  sessionNumber: number
 ): string {
-  // TODO: Group memories by npcId, build one section per NPC
-  void writeup;
-  void memories;
-  return '## NPC Updates\n*(Populated from npc_memories — implement buildNpcUpdates)*';
+  // Index npcChanges from writeup by npcId for quick lookup
+  const changesByNpcId = new Map<string, NpcChange>();
+  for (const change of writeup.npcChanges) {
+    changesByNpcId.set(change.npcId, change);
+  }
+
+  // Group memories by npcId preserving insertion order
+  const grouped = new Map<string, NpcMemoryRecord[]>();
+  for (const mem of memories) {
+    if (!grouped.has(mem.npcId)) grouped.set(mem.npcId, []);
+    grouped.get(mem.npcId)!.push(mem);
+  }
+
+  if (grouped.size === 0) {
+    return `## NPC Updates\n*(No NPC memories recorded this session.)*`;
+  }
+
+  const sections: string[] = [
+    '## NPC Updates',
+    `*(For each NPC: append to their History section tagged [Session ${sessionNumber}])*`,
+  ];
+
+  for (const [npcId, mems] of grouped) {
+    const change = changesByNpcId.get(npcId);
+    const npcName = mems[0].npcName;
+    const heading = change?.wikiPath
+      ? `### [[${change.wikiPath}|${npcName}]]`
+      : `### ${npcName}`;
+
+    const statusLine = change?.newStatus
+      ? `**Status:** ${change.newStatus}`
+      : '**Status:** *(unchanged)*';
+
+    const relationshipLines: string[] = [];
+    if (change && change.changeType === 'relationship_change') {
+      relationshipLines.push(`**Party Relationship Change:** ${change.description}`);
+    }
+
+    const memBullets = mems.map((m) => {
+      const prefix = m.importance === 'major' ? '- [MAJOR] ' : '- ';
+      return `${prefix}${m.memory}`;
+    });
+
+    sections.push(
+      [heading, statusLine, ...relationshipLines, '', '**Session Memories:**', ...memBullets].join('  \n'),
+    );
+  }
+
+  return sections.join('\n\n');
 }
 
 function buildQuestProgress(progress: { moduleOrThread: string; wikiPath?: string; update: string }[]): string {
@@ -165,9 +228,48 @@ function buildOpenThreads(threads: string[]): string {
 }
 
 function buildOperatorItems(items: PendingOperatorItem[]): string {
-  // TODO: Separate PendingWikiPage and PendingRuling items into subsections
-  void items;
-  return '## Items Requiring Operator Attention\n*(Implement buildOperatorItems)*';
+  const wikiPages = items.filter((i): i is PendingWikiPage => i.type === 'wiki_page');
+  const rulings = items.filter(
+    (i): i is PendingRuling => i.type === 'rules_gap' || i.type === 'rules_ambiguity',
+  );
+
+  const lines: string[] = [
+    '## Items Requiring Operator Attention',
+    '*(Address these before the next session.)*',
+  ];
+
+  if (wikiPages.length > 0) {
+    lines.push(
+      '',
+      '### New Wiki Pages Needed',
+      '*(These NPCs appeared this session but have no wiki page.',
+      'Create a page for each before the next session.)*',
+    );
+    for (const page of wikiPages) {
+      lines.push('', `#### ${page.name}`, `**Original description:** ${page.hint}`);
+    }
+  }
+
+  if (rulings.length > 0) {
+    lines.push(
+      '',
+      '### Rules Gaps and Ambiguities',
+      '*(The Rules Agent returned "gap" or "ambiguous" for these situations.',
+      'Review your rules documents or add house rules to the wiki.',
+      'See the Raw Transcript at the turn noted to read the GM\'s ruling.)*',
+      '',
+      '| Turn | Question | Type | Rules Agent Response |',
+      '|------|----------|------|---------------------|',
+    );
+    for (const ruling of rulings) {
+      const type = ruling.type === 'rules_gap' ? 'gap' : 'ambiguous';
+      const response = ruling.rulesAgentResponse.replace(/\|/g, '\\|');
+      const question = ruling.question.replace(/\|/g, '\\|');
+      lines.push(`| ${ruling.turn} | ${question} | ${type} | ${response} |`);
+    }
+  }
+
+  return lines.join('\n');
 }
 
 function buildStatePageBlock(block: string): string {
