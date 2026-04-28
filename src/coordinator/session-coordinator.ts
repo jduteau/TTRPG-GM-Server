@@ -55,6 +55,7 @@ import { SessionRepository } from '../persistence/repositories/session.repo';
 import { NpcRepository, NpcRecord } from '../persistence/repositories/npc.repo';
 import { NpcMemoryRepository } from '../persistence/repositories/npc-memory.repo';
 import { generateRecap } from '../recap/recap-generator';
+import { logger } from '../logger';
 
 // ── Per-session in-memory runtime ────────────────────────────────────────────
 
@@ -669,6 +670,8 @@ export class SessionCoordinator {
   ): Promise<Array<{ id: string; result: string }>> {
     const executeOne = async (tc: ToolCall): Promise<{ id: string; result: string }> => {
       try {
+        logger.info(`[Coordinator] tool call: ${tc.name}`);
+        logger.debug(`[Coordinator] tool input (${tc.name}):`, tc.input);
         let resultObj: unknown;
         switch (tc.name) {
           case 'roll_dice':
@@ -709,9 +712,10 @@ export class SessionCoordinator {
           default:
             resultObj = { error: `Unknown tool: ${tc.name}` };
         }
+        logger.debug(`[Coordinator] tool result (${tc.name}):`, resultObj);
         return { id: tc.id, result: JSON.stringify(resultObj) };
       } catch (err) {
-        console.error(`[SessionCoordinator] Tool "${tc.name}" failed:`, err);
+        logger.error(`[Coordinator] tool "${tc.name}" failed:`, err);
         return { id: tc.id, result: JSON.stringify({ error: String(err) }) };
       }
     };
@@ -907,6 +911,8 @@ export class SessionCoordinator {
     const campaign = this.campaignRepo.getById(campaignId);
     if (!campaign) throw new Error(`Campaign not found: ${campaignId}`);
 
+    logger.info(`[Coordinator] startSession campaignId=${campaignId}`);
+
     const latest = this.sessionRepo.getLatestForCampaign(campaignId);
     const sessionNumber = (latest?.sessionNumber ?? 0) + 1;
     const sessionId = crypto.randomUUID();
@@ -1001,6 +1007,7 @@ export class SessionCoordinator {
     this.sessionRepo.saveState(sessionId, this.buildSessionState(runtime));
 
     void rolls; // Opening rolls not returned in SessionStartResult
+    logger.info(`[Coordinator] session started sessionId=${sessionId} sessionNumber=${sessionNumber}`);
     return { sessionId, sessionNumber, output: narrative, wikiStats };
   }
 
@@ -1111,6 +1118,8 @@ export class SessionCoordinator {
     const runtime = this.runtimes.get(sessionId);
     if (!runtime) throw new Error(`No active session: ${sessionId}`);
 
+    logger.info(`[Coordinator] submitTurn sessionId=${sessionId} turn=${runtime.turnCount + 1} input="${input.slice(0, 80)}${input.length > 80 ? '…' : ''}"`);
+
     await this.summariseHistoryIfNeeded(runtime);
 
     const { narrative, rolls } = await this.runGmTurn(input, runtime, sessionId);
@@ -1130,6 +1139,7 @@ export class SessionCoordinator {
 
     this.sessionRepo.saveState(sessionId, this.buildSessionState(runtime));
 
+    logger.info(`[Coordinator] turn complete sessionId=${sessionId} turn=${runtime.turnCount} rolls=${rolls.length}`);
     return { turnId, sessionId, output: narrative, rolls, turnNumber: runtime.turnCount };
   }
 
@@ -1140,6 +1150,8 @@ export class SessionCoordinator {
   async endSession(sessionId: string): Promise<SessionEndResult> {
     const runtime = this.runtimes.get(sessionId);
     if (!runtime) throw new Error(`No active session: ${sessionId}`);
+
+    logger.info(`[Coordinator] endSession sessionId=${sessionId}`);
 
     const session = this.sessionRepo.getById(sessionId);
     if (!session) throw new Error(`Session record not found: ${sessionId}`);

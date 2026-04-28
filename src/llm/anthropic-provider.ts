@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { LLMMessage, LLMProvider, LLMProviderConfig, LLMRequest, LLMResponse, ToolCall } from '../types';
+import { logger } from '../logger';
 
 /** Maximum retry attempts on transient errors. */
 const MAX_RETRIES = 3;
@@ -52,6 +53,10 @@ export class AnthropicProvider implements LLMProvider {
       ...(tools ? { tools } : {}),
     };
 
+    logger.info(`[Anthropic] → model=${this.config.model} messages=${messages.length} tools=${tools?.length ?? 0}`);
+    logger.debug('[Anthropic] system prompt:', params.system);
+    logger.debug('[Anthropic] messages:', params.messages);
+
     const response = await AnthropicProvider.withRetry(() =>
       this.client.messages.create(params)
     );
@@ -62,8 +67,7 @@ export class AnthropicProvider implements LLMProvider {
       .join('');
 
     const toolCalls = AnthropicProvider.extractToolCalls(response.content);
-
-    return {
+    const result: LLMResponse = {
       content: text,
       toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
       stopReason: AnthropicProvider.normaliseStopReason(response.stop_reason),
@@ -72,6 +76,12 @@ export class AnthropicProvider implements LLMProvider {
         outputTokens: response.usage.output_tokens,
       },
     };
+
+    logger.info(`[Anthropic] ← stopReason=${result.stopReason} in=${result.usage?.inputTokens} out=${result.usage?.outputTokens} toolCalls=${toolCalls.length}`);
+    logger.debug('[Anthropic] response content:', result.content);
+    if (toolCalls.length > 0) logger.debug('[Anthropic] tool calls:', toolCalls);
+
+    return result;
   }
 
   async embed(texts: string[]): Promise<number[][]> {

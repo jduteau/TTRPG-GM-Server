@@ -1,5 +1,6 @@
 import OpenAI from 'openai';
 import { LLMMessage, LLMProvider, LLMProviderConfig, LLMRequest, LLMResponse, ToolCall } from '../types';
+import { logger } from '../logger';
 
 /** Maximum retry attempts on transient errors. */
 const MAX_RETRIES = 3;
@@ -55,6 +56,9 @@ export class OpenAIProvider implements LLMProvider {
       ...(tools ? { tools } : {}),
     };
 
+    logger.info(`[OpenAI] → model=${this.config.model} messages=${messages.length} tools=${tools?.length ?? 0}`);
+    logger.debug('[OpenAI] messages:', params.messages);
+
     const response = await OpenAIProvider.withRetry(() =>
       this.client.chat.completions.create(params)
     );
@@ -64,8 +68,7 @@ export class OpenAIProvider implements LLMProvider {
 
     const text = message.content ?? '';
     const toolCalls = OpenAIProvider.extractToolCalls(message.tool_calls);
-
-    return {
+    const result: LLMResponse = {
       content: text,
       toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
       stopReason: OpenAIProvider.normaliseStopReason(choice.finish_reason),
@@ -74,6 +77,12 @@ export class OpenAIProvider implements LLMProvider {
         outputTokens: response.usage?.completion_tokens ?? 0,
       },
     };
+
+    logger.info(`[OpenAI] ← stopReason=${result.stopReason} in=${result.usage?.inputTokens} out=${result.usage?.outputTokens} toolCalls=${toolCalls.length}`);
+    logger.debug('[OpenAI] response content:', result.content);
+    if (toolCalls.length > 0) logger.debug('[OpenAI] tool calls:', toolCalls);
+
+    return result;
   }
 
   async embed(texts: string[]): Promise<number[][]> {

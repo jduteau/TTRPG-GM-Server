@@ -1,4 +1,5 @@
-import express from 'express';
+import 'dotenv/config';
+import express, { NextFunction, Request, Response } from 'express';
 import { authMiddleware } from './middleware/auth';
 import { errorHandler } from './middleware/error-handler';
 import { campaignsRouter } from './routes/campaigns';
@@ -6,11 +7,23 @@ import { sessionsRouter } from './routes/sessions';
 import { wikiRouter } from './routes/wiki';
 import { HealthResponse } from '../types';
 import { campaignRepo, wikiIndexes } from './container';
+import { logger } from '../logger';
 
 const app = express();
 
 // ── Body parsing ─────────────────────────────────────────────────────────────
 app.use(express.json());
+
+// ── HTTP request/response logging ─────────────────────────────────────────────
+app.use((req: Request, res: Response, next: NextFunction) => {
+  const start = Date.now();
+  logger.info(`[HTTP] → ${req.method} ${req.path}`);
+  res.on('finish', () => {
+    const ms = Date.now() - start;
+    logger.info(`[HTTP] ← ${res.statusCode} ${req.method} ${req.path} (${ms}ms)`);
+  });
+  next();
+});
 
 // ── Health check (no auth) ────────────────────────────────────────────────────
 app.get('/api/v1/health', (_req, res) => {
