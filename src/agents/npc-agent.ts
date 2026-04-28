@@ -40,13 +40,43 @@ export class NpcAgent extends BaseAgent {
    * Spec §5.2 Memory Consolidation.
    */
   async consolidateMemory(): Promise<NpcMemorySummary> {
-    // TODO: Implement memory consolidation:
-    // 1. Append consolidation prompt to a TEMPORARY copy of history (do not mutate agent history)
-    // 2. Call think() with NO tools (memory consolidation never uses tools)
-    // 3. Parse the JSON response into NpcMemorySummary
-    // 4. If response is malformed: log and return { skip: true }
-    // 5. Return parsed NpcMemorySummary
-    return { skip: true };
+    const consolidationPrompt =
+      'A scene just concluded. Summarise only if something meaningful happened — ' +
+      'a significant exchange, new information learned, a relationship shift, or ' +
+      'a notable action taken. If this was a routine or trivial exchange, respond ' +
+      'with {"skip": true}.\n\n' +
+      'If summarising, respond with JSON only:\n' +
+      '{\n' +
+      '  "skip": false,\n' +
+      '  "memory": "<what happened, max 100 words, first person>",\n' +
+      '  "importance": "minor" | "major"\n' +
+      '}\n\n' +
+      'minor = routine interaction, useful context\n' +
+      'major = significant event, relationship change, secret revealed, threat made';
+
+    // Use a temporary history snapshot — do not mutate the agent's live history.
+    const savedHistory = this.getHistory();
+    this.appendToHistory({ role: 'user', content: consolidationPrompt });
+
+    let raw = '';
+    try {
+      const response = await this.think([]); // no tools during consolidation
+      raw = typeof response.content === 'string' ? response.content : '';
+    } finally {
+      // Restore history to state before consolidation prompt.
+      this.restoreHistory(savedHistory);
+    }
+
+    const parsed = NpcAgent.parseConsolidationResponse(raw);
+    if (!parsed) {
+      console.warn(
+        `[NpcAgent:${this.npcName}] consolidateMemory(): malformed response — skipping`,
+        raw.slice(0, 200),
+      );
+      return { skip: true };
+    }
+
+    return parsed;
   }
 
   restoreFromHistory(history: LLMMessage[]): void {
@@ -54,6 +84,26 @@ export class NpcAgent extends BaseAgent {
   }
 
   // ── Private helpers ──────────────────────────────────────────────────────
+
+  private static parseConsolidationResponse(raw: string): NpcMemorySummary | null {
+    const match = raw.match(/```(?:json)?\s*([\s\S]*?)```/) ?? raw.match(/(\{[\s\S]*\})/);
+    const jsonStr = match ? match[1].trim() : raw.trim();
+
+    try {
+      const parsed = JSON.parse(jsonStr) as Partial<NpcMemorySummary>;
+      if (parsed.skip === true) return { skip: true };
+      if (
+        parsed.skip === false &&
+        typeof parsed.memory === 'string' &&
+        (parsed.importance === 'minor' || parsed.importance === 'major')
+      ) {
+        return { skip: false, memory: parsed.memory, importance: parsed.importance };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
 
   private static buildSystemPrompt(ctx: NpcContext): string {
     const templatePath = path.join(__dirname, '..', 'prompts', 'npc-base.txt');

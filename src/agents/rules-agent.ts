@@ -44,14 +44,45 @@ export class RulesAgent extends BaseAgent {
    * Spec §4.3.
    */
   async ask(input: QueryRulesInput): Promise<QueryRulesOutput> {
-    // TODO: Implement rules query:
-    // 1. Append the question as a user message to history
-    // 2. Call think() with no tools
-    // 3. Parse the LLM response into QueryRulesOutput
-    // 4. Handle malformed response (default to ruling: "gap")
-    // 5. Clear history after each query (rules agent is stateless per query)
-    void input;
-    throw new Error('RulesAgent.ask not implemented');
+    // Rules agent is stateless per query — clear history before each call.
+    this.clearHistory();
+
+    this.appendToHistory({ role: 'user', content: input.question });
+
+    const response = await this.think([]); // no tools for rules agent
+    const raw = typeof response.content === 'string' ? response.content : '';
+
+    const parsed = RulesAgent.parseRulesResponse(raw);
+    if (parsed) {
+      this.clearHistory();
+      return parsed;
+    }
+
+    // First attempt malformed — retry once with clarification.
+    this.appendToHistory({ role: 'assistant', content: raw });
+    this.appendToHistory({
+      role: 'user',
+      content:
+        'Your response was not valid JSON. Please respond with a JSON object matching: ' +
+        '{"ruling":"found"|"ambiguous"|"gap","answer":"...","ruleSection":"...","gapDescription":"..."}',
+    });
+
+    const retry = await this.think([]);
+    const retryRaw = typeof retry.content === 'string' ? retry.content : '';
+    const retryParsed = RulesAgent.parseRulesResponse(retryRaw);
+
+    this.clearHistory();
+
+    if (retryParsed) {
+      return retryParsed;
+    }
+
+    console.warn('[RulesAgent] ask(): malformed response after retry, returning gap');
+    return {
+      ruling: 'gap',
+      answer: 'Rules agent response malformed.',
+      gapDescription: `Raw response: ${retryRaw.slice(0, 200)}`,
+    };
   }
 
   /**
@@ -59,15 +90,48 @@ export class RulesAgent extends BaseAgent {
    * Spec §5.3 Session-start summary.
    */
   async generateSessionSummary(): Promise<string> {
-    // TODO: Send the session-start summary prompt to the LLM and return the response text.
-    // Prompt: "Provide a compact rules summary (max 800 words) covering the most commonly
-    // needed mechanics: initiative, attack resolution, damage, saving throws or equivalent,
-    // and what happens when a character reaches 0 HP. Flag any areas where the loaded rules
-    // documents appear incomplete."
-    throw new Error('RulesAgent.generateSessionSummary not implemented');
+    this.clearHistory();
+
+    const prompt =
+      'Provide a compact rules summary (max 800 words) covering the most commonly needed ' +
+      'mechanics: initiative, attack resolution, damage, saving throws or equivalent, and what ' +
+      'happens when a character reaches 0 HP. Flag any areas where the loaded rules documents ' +
+      'appear incomplete.';
+
+    this.appendToHistory({ role: 'user', content: prompt });
+    const response = await this.think([]);
+    const summary = typeof response.content === 'string' ? response.content : '';
+
+    this.clearHistory();
+    return summary;
   }
 
   // ── Private helpers ──────────────────────────────────────────────────────
+
+  private static parseRulesResponse(raw: string): QueryRulesOutput | null {
+    // Extract JSON from the response (LLM sometimes wraps in markdown fences)
+    const match = raw.match(/```(?:json)?\s*([\s\S]*?)```/) ?? raw.match(/(\{[\s\S]*\})/);
+    const jsonStr = match ? match[1].trim() : raw.trim();
+
+    try {
+      const parsed = JSON.parse(jsonStr) as Partial<QueryRulesOutput>;
+      if (
+        parsed.ruling === 'found' ||
+        parsed.ruling === 'ambiguous' ||
+        parsed.ruling === 'gap'
+      ) {
+        return {
+          ruling: parsed.ruling,
+          answer: parsed.answer ?? '',
+          ruleSection: parsed.ruleSection,
+          gapDescription: parsed.gapDescription,
+        };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
 
   private static loadRulesText(rulesDir: string): string {
     if (!fs.existsSync(rulesDir)) {
