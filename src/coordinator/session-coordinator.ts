@@ -1,10 +1,88 @@
+import * as crypto from 'crypto';
+import * as path from 'path';
+import Database from 'better-sqlite3';
 import {
+  CampaignConfig,
+  Combatant,
+  CombatantInput,
+  CombatState,
+  ContentBlock,
+  DiceRollRecord,
+  LLMMessage,
+  LLMProvider,
+  LLMProviderConfig,
+  LLMTool,
+  NpcAgentState,
+  NpcContext,
+  NpcMemoryRecord,
+  PcSnapshot,
+  PendingOperatorItem,
+  PendingRuling,
+  PendingWikiPage,
+  QueryRulesInput,
+  RollDiceInput,
+  RollDiceOutput,
+  RollSummary,
+  Session,
+  SessionBriefing,
   SessionEndResult,
   SessionResumeResult,
   SessionStartResult,
+  SessionState,
+  SessionWriteup,
+  SpawnNpcInput,
+  SpawnNpcOutput,
+  SpawnNpcOutputNoHint,
+  ToolCall,
+  TurnRecord,
   TurnResponse,
+  UpdateCombatInput,
   WikiIndexStats,
+  WikiQueryInput,
+  WikiQueryOutput,
 } from '../types';
+import { AppConfig } from '../config';
+import { AnthropicProvider } from '../llm/anthropic-provider';
+import { OpenAIProvider } from '../llm/openai-provider';
+import { GmAgent } from '../agents/gm-agent';
+import { NpcAgent } from '../agents/npc-agent';
+import { RulesAgent } from '../agents/rules-agent';
+import { WikiIndex } from '../wiki/wiki-index';
+import { roll } from '../tools/dice-roller';
+import { insertDiceRoll } from '../persistence/dice-roll.helper';
+import { CampaignRepository } from '../persistence/repositories/campaign.repo';
+import { SessionRepository } from '../persistence/repositories/session.repo';
+import { NpcRepository, NpcRecord } from '../persistence/repositories/npc.repo';
+import { NpcMemoryRepository } from '../persistence/repositories/npc-memory.repo';
+import { generateRecap } from '../recap/recap-generator';
+
+// ── Per-session in-memory runtime ────────────────────────────────────────────
+
+interface SessionRuntime {
+  campaignId: string;
+  sessionId: string;
+  sessionNumber: number;
+  gmAgent: GmAgent;
+  rulesAgent: RulesAgent;
+  activeNpcs: Map<string, NpcAgent>;
+  combatState: CombatState | null;
+  lastSceneDescription: string;
+  turnCount: number;
+  pcStateJson: Record<string, PcSnapshot>;
+  pendingOperatorItems: PendingOperatorItem[];
+}
+
+// ── Dependency injection interface ───────────────────────────────────────────
+
+export interface SessionCoordinatorDeps {
+  config: AppConfig;
+  wikiIndexes: Map<string, WikiIndex>;
+  campaignRepo: CampaignRepository;
+  sessionRepo: SessionRepository;
+  npcRepo: NpcRepository;
+  npcMemoryRepo: NpcMemoryRepository;
+  getDb: (campaignId: string) => Database.Database;
+}
 
 /**
  * Session Coordinator — the central orchestrator for all session activity.
@@ -30,37 +108,882 @@ import {
  * maxNpcAgentsPerTurn (default 3): excess query_npc calls receive busy message.
  */
 export class SessionCoordinator {
-  // TODO: Inject dependencies via constructor:
-  // - LLMProvider (primary, for GM and NPC agents)
-  // - LLMProvider (rules, lower temperature)
-  // - WikiIndex (per campaign, or map of campaignId → WikiIndex)
-  // - SessionRepository
-  // - NpcMemoryRepository
-  // - CampaignRepository
-  // - Config (maxToolCallsPerTurn, maxNpcAgentsPerTurn, gmHistoryWindowSize)
+  private readonly config: AppConfig;
+  private readonly wikiIndexes: Map<string, WikiIndex>;
+  private readonly campaignRepo: CampaignRepository;
+  private readonly sessionRepo: SessionRepository;
+  private readonly npcRepo: NpcRepository;
+  private readonly npcMemoryRepo: NpcMemoryRepository;
+  private readonly getDb: (campaignId: string) => Database.Database;
+  private readonly runtimes = new Map<string, SessionRuntime>();
+
+  constructor(deps: SessionCoordinatorDeps) {
+    this.config = deps.config;
+    this.wikiIndexes = deps.wikiIndexes;
+    this.campaignRepo = deps.campaignRepo;
+    this.sessionRepo = deps.sessionRepo;
+    this.npcRepo = deps.npcRepo;
+    this.npcMemoryRepo = deps.npcMemoryRepo;
+    this.getDb = deps.getDb;
+  }
+
+  // ── LLM Provider Factory ─────────────────────────────────────────────────
+
+  private createProvider(overrides?: {
+    temperature?: number;
+    maxTokens?: number;
+    model?: string;
+  }): LLMProvider {
+    const cfg = this.config.llm;
+    const apiKey = process.env[cfg.apiKeyEnvVar];
+    if (!apiKey) {
+      throw new Error(`LLM API key not found in env var: ${cfg.apiKeyEnvVar}`);
+    }
+    const providerConfig: LLMProviderConfig = {
+      apiKey,
+      model: overrides?.model ?? cfg.model,
+      temperature: overrides?.temperature ?? cfg.temperature,
+      maxTokens: overrides?.maxTokens ?? cfg.maxTokens,
+    };
+    return cfg.provider === 'anthropic'
+      ? new AnthropicProvider(providerConfig)
+      : new OpenAIProvider(providerConfig);
+  }
+
+  // ── World Context Builder ────────────────────────────────────────────────
+
+  private buildWorldContext(briefing: SessionBriefing, campaignConfig: CampaignConfig): string {
+    if (briefing.situation.startsWith('[Warning:')) {
+      return briefing.situation;
+    }
+
+    const lines: string[] = [];
+
+    lines.push('## Current State');
+    if (briefing.currentLocation) {
+      lines.push(`**Location:** [[${briefing.currentLocation.title}]]`);
+    }
+    lines.push(`**Situation:** ${briefing.situation}`);
+    lines.push('');
+
+    if (briefing.partyMembers.length > 0) {
+      lines.push('## Party');
+      const f = campaignConfig.pcStatFields;
+      for (const pc of briefing.partyMembers) {
+        const hpCurrent = pc.fields[f.currentHp] ?? '?';
+        const hpMax = pc.fields[f.maxHp] ?? '?';
+        const ac = pc.fields[f.armourClass] ?? '?';
+        const level = pc.fields[f.level] ?? '?';
+        lines.push(`- [[${pc.wikiPath}]] (Level ${String(level)}) — HP ${String(hpCurrent)}/${String(hpMax)}, AC ${String(ac)}`);
+      }
+      lines.push('');
+    }
+
+    if (briefing.activeThreads.length > 0) {
+      lines.push('## Active Threads');
+      for (const thread of briefing.activeThreads) {
+        lines.push(`- [[${thread.title}]]`);
+      }
+      lines.push('');
+    }
+
+    if (briefing.lastSessionPage) {
+      lines.push(`## Last Session\n[[${briefing.lastSessionPage.title}]]`);
+      lines.push('');
+    }
+
+    if (briefing.rawPages.length > 0) {
+      lines.push('## Wiki Context');
+      for (const page of briefing.rawPages) {
+        lines.push(`### ${page.title}`);
+        if (page.content) lines.push(page.content.slice(0, 2000));
+        lines.push('');
+      }
+    }
+
+    return lines.join('\n');
+  }
+
+  // ── NPC Context Assembly ─────────────────────────────────────────────────
+
+  private assembleNpcContext(
+    npcId: string,
+    name: string,
+    hint: string | undefined,
+    wikiResult: WikiQueryOutput,
+    memories: NpcMemoryRecord[],
+    isGroup: boolean,
+  ): NpcContext {
+    const mainPage = wikiResult.pages[0] ?? null;
+    const fm = mainPage?.frontmatter ?? {};
+    const allowedWikiPaths = wikiResult.pages.map((p) => p.path);
+
+    const description =
+      (fm['description'] as string | undefined) ??
+      (mainPage?.content ? mainPage.content.slice(0, 500) : '') ??
+      hint ??
+      '';
+
+    return {
+      npcId,
+      name,
+      description,
+      personality: (fm['personality'] as string | undefined) ?? '',
+      role: (fm['role'] as string | undefined) ?? '',
+      trueAllegiance:
+        (fm['true_allegiance'] as string | undefined) ??
+        (fm['trueAllegiance'] as string | undefined) ??
+        '',
+      partyRelationship: (fm['party_relationship'] as string | undefined) ?? '',
+      gmTruth: (fm['gm_truth'] as string | undefined) ?? '',
+      combatStats: fm['combat_stats'] as string | undefined,
+      knowledge: (fm['knowledge'] as string | undefined) ?? '',
+      memories: memories.map((m) => m.memory),
+      wikiPath: mainPage?.path,
+      allowedWikiPaths,
+      isGroup,
+    };
+  }
+
+  // ── Tool Handlers ────────────────────────────────────────────────────────
+
+  private async handleRollDice(
+    input: RollDiceInput,
+    sessionId: string,
+    agentId: string,
+    campaignId: string,
+    rollCollector?: RollSummary[],
+  ): Promise<RollDiceOutput> {
+    let result: RollDiceOutput;
+    try {
+      result = roll(input.expression);
+    } catch {
+      console.warn(
+        `[SessionCoordinator] roll() failed for "${input.expression}", using Math.random fallback`,
+      );
+      const fallback = Math.floor(Math.random() * 20) + 1;
+      result = { expression: input.expression, rolls: [fallback], modifier: 0, total: fallback, reason: input.reason };
+    }
+
+    const record: DiceRollRecord = {
+      id: crypto.randomUUID(),
+      sessionId,
+      agentId,
+      expression: input.expression,
+      rollsJson: JSON.stringify(result.rolls),
+      modifier: result.modifier,
+      total: result.total,
+      reason: input.reason ?? null,
+      secret: input.secret ?? false,
+      createdAt: new Date().toISOString(),
+    };
+
+    try {
+      insertDiceRoll(this.getDb(campaignId), record);
+    } catch (err) {
+      console.error('[SessionCoordinator] insertDiceRoll failed:', err);
+    }
+
+    if (rollCollector && !(input.secret ?? false)) {
+      rollCollector.push({ expression: result.expression, total: result.total, reason: result.reason });
+    }
+
+    return result;
+  }
+
+  private handleQueryWiki(
+    input: WikiQueryInput,
+    campaignId: string,
+    npcAllowedPaths?: Set<string>,
+  ): WikiQueryOutput {
+    const wikiIndex = this.wikiIndexes.get(campaignId);
+    if (!wikiIndex) {
+      console.warn(`[SessionCoordinator] No wiki index for campaign: ${campaignId}`);
+      return { pages: [], truncated: false, totalMatches: 0 };
+    }
+    try {
+      return wikiIndex.query(input, npcAllowedPaths);
+    } catch (err) {
+      console.error('[SessionCoordinator] wiki query failed:', err);
+      return { pages: [], truncated: false, totalMatches: 0 };
+    }
+  }
+
+  private async handleQueryRules(
+    question: string,
+    runtime: SessionRuntime,
+    turn: number,
+  ): Promise<import('../types').QueryRulesOutput> {
+    let result: import('../types').QueryRulesOutput;
+    try {
+      result = await runtime.rulesAgent.ask({ question });
+    } catch (err) {
+      console.error('[SessionCoordinator] rules agent failed:', err);
+      const errMsg = err instanceof Error ? err.message : String(err);
+      return { ruling: 'gap', answer: `Rules agent error: ${errMsg}` };
+    }
+
+    if (result.ruling !== 'found') {
+      const pending: PendingRuling = {
+        type: result.ruling === 'ambiguous' ? 'rules_ambiguity' : 'rules_gap',
+        question,
+        rulesAgentResponse: result.answer,
+        turn,
+      };
+      runtime.pendingOperatorItems.push(pending);
+    }
+
+    return result;
+  }
+
+  private async handleSpawnNpc(
+    input: SpawnNpcInput,
+    runtime: SessionRuntime,
+    sessionId: string,
+  ): Promise<SpawnNpcOutput | SpawnNpcOutputNoHint> {
+    // Return existing agent if already spawned
+    const normalizedName = input.name.toLowerCase();
+    for (const [id, agent] of runtime.activeNpcs) {
+      if (agent.npcName.toLowerCase() === normalizedName) {
+        return { success: true, npcId: id, name: agent.npcName, hasWikiPage: true };
+      }
+    }
+
+    // Wiki lookup
+    const wikiResult = this.handleQueryWiki(
+      { pageTitle: input.name, followLinks: true, linkDepth: 1, maxPages: 5 },
+      runtime.campaignId,
+    );
+    const hasWikiPage = wikiResult.pages.length > 0;
+
+    if (!hasWikiPage && !input.hint) {
+      return {
+        success: false,
+        reason: 'no_wiki_page_no_hint',
+        message: `No wiki page found for "${input.name}" and no hint provided. Provide a hint to spawn this NPC.`,
+      };
+    }
+
+    const npcId = crypto.randomUUID();
+    const now = new Date().toISOString();
+
+    // Load any existing session memories
+    let memories: NpcMemoryRecord[] = [];
+    try {
+      memories = this.npcMemoryRepo.getForSession(npcId, sessionId);
+    } catch {}
+
+    const context = this.assembleNpcContext(
+      npcId,
+      input.name,
+      input.hint,
+      wikiResult,
+      memories,
+      input.isGroup ?? false,
+    );
+
+    // Track missing wiki pages for operator
+    if (!hasWikiPage && input.hint) {
+      const alreadyTracked = runtime.pendingOperatorItems.some(
+        (p) => p.type === 'wiki_page' && p.name === input.name,
+      );
+      if (!alreadyTracked) {
+        const pending: PendingWikiPage = {
+          type: 'wiki_page',
+          name: input.name,
+          hint: input.hint,
+          firstAppearedTurn: runtime.turnCount,
+        };
+        runtime.pendingOperatorItems.push(pending);
+      }
+    }
+
+    const npcProvider = this.createProvider(this.config.llm.agents.world);
+    const npcAgent = new NpcAgent(npcProvider, context);
+    runtime.activeNpcs.set(npcId, npcAgent);
+
+    const npcRecord: NpcRecord = {
+      id: npcId,
+      campaignId: runtime.campaignId,
+      name: input.name,
+      wikiPath: wikiResult.pages[0]?.path ?? null,
+      status: 'alive',
+      firstEncounteredSession: runtime.sessionNumber,
+      lastEncounteredSession: runtime.sessionNumber,
+      createdAt: now,
+      updatedAt: now,
+    };
+    try {
+      this.npcRepo.upsert(npcRecord);
+    } catch (err) {
+      console.error('[SessionCoordinator] npcRepo.upsert failed:', err);
+    }
+
+    return { success: true, npcId, name: input.name, hasWikiPage };
+  }
+
+  private async handleQueryNpc(
+    input: import('../types').QueryNpcInput,
+    runtime: SessionRuntime,
+    sessionId: string,
+    turn: number,
+    npcQueriesThisTurn: { count: number },
+    rollCollector: RollSummary[],
+  ): Promise<import('../types').QueryNpcOutput> {
+    const npcAgent = runtime.activeNpcs.get(input.npcId);
+    if (!npcAgent) {
+      return {
+        npcId: input.npcId,
+        name: input.npcId,
+        response: '[NPC not found — voice them as GM improvisation]',
+      };
+    }
+
+    if (npcQueriesThisTurn.count >= this.config.session.maxNpcAgentsPerTurn) {
+      console.warn(
+        `[SessionCoordinator] maxNpcAgentsPerTurn cap hit for ${npcAgent.npcName}`,
+      );
+      return {
+        npcId: input.npcId,
+        name: npcAgent.npcName,
+        response: `[${npcAgent.npcName} is occupied — voice them yourself]`,
+      };
+    }
+    npcQueriesThisTurn.count++;
+
+    npcAgent.appendToHistory({ role: 'user', content: input.prompt });
+
+    let npcResponseText = '';
+    const maxNpcToolCalls = 3;
+    let npcToolCallCount = 0;
+
+    // Mini tool call loop for the NPC
+    while (true) {
+      let npcResult: import('../types').LLMResponse;
+      try {
+        npcResult = await npcAgent.think();
+      } catch (err) {
+        console.error(`[SessionCoordinator] NPC ${npcAgent.npcName} think() failed:`, err);
+        return {
+          npcId: input.npcId,
+          name: npcAgent.npcName,
+          response: `[${npcAgent.npcName} is unresponsive — voice them as GM improvisation]`,
+        };
+      }
+
+      npcResponseText = typeof npcResult.content === 'string' ? npcResult.content : '';
+      const npcToolCalls = npcResult.toolCalls ?? [];
+
+      if (npcResult.stopReason === 'end_turn' || npcToolCalls.length === 0 || npcToolCallCount >= maxNpcToolCalls) {
+        npcAgent.appendToHistory({ role: 'assistant', content: npcResponseText });
+        break;
+      }
+
+      // Append NPC assistant message with tool_use blocks
+      const npcAssistantContent: ContentBlock[] = [];
+      if (npcResponseText) {
+        npcAssistantContent.push({ type: 'text', content: npcResponseText });
+      }
+      for (const tc of npcToolCalls) {
+        npcAssistantContent.push({ type: 'tool_use', id: tc.id, name: tc.name, input: tc.input });
+      }
+      npcAgent.appendToHistory({ role: 'assistant', content: npcAssistantContent });
+
+      // Execute NPC tool calls and inject results
+      const npcResultBlocks: ContentBlock[] = [];
+      for (const tc of npcToolCalls) {
+        let toolResultStr = '';
+        try {
+          if (tc.name === 'query_wiki') {
+            const wikiOut = this.handleQueryWiki(
+              tc.input as WikiQueryInput,
+              runtime.campaignId,
+              npcAgent.allowedWikiPaths,
+            );
+            toolResultStr = JSON.stringify(wikiOut);
+          } else if (tc.name === 'roll_dice') {
+            const rollOut = await this.handleRollDice(
+              tc.input as RollDiceInput,
+              sessionId,
+              npcAgent.npcId,
+              runtime.campaignId,
+              rollCollector,
+            );
+            toolResultStr = JSON.stringify(rollOut);
+          } else {
+            toolResultStr = JSON.stringify({ error: `Unknown NPC tool: ${tc.name}` });
+          }
+        } catch (err) {
+          toolResultStr = JSON.stringify({ error: String(err) });
+        }
+        npcResultBlocks.push({ type: 'tool_result', toolUseId: tc.id, content: toolResultStr });
+      }
+      npcAgent.appendToHistory({ role: 'user', content: npcResultBlocks });
+      npcToolCallCount += npcToolCalls.length;
+    }
+
+    // Memory consolidation after each query_npc
+    try {
+      const memorySummary = await npcAgent.consolidateMemory();
+      if (!memorySummary.skip && memorySummary.memory) {
+        const memRecord: NpcMemoryRecord = {
+          id: crypto.randomUUID(),
+          campaignId: runtime.campaignId,
+          sessionId,
+          npcId: npcAgent.npcId,
+          npcName: npcAgent.npcName,
+          memory: memorySummary.memory,
+          importance: memorySummary.importance ?? 'minor',
+          incorporated: false,
+          createdAt: new Date().toISOString(),
+        };
+        this.npcMemoryRepo.append(memRecord);
+      }
+    } catch (err) {
+      console.error(
+        `[SessionCoordinator] memory consolidation failed for ${npcAgent.npcName}:`,
+        err,
+      );
+    }
+
+    return { npcId: input.npcId, name: npcAgent.npcName, response: npcResponseText };
+  }
+
+  private handleUpdateCombat(
+    input: UpdateCombatInput,
+    runtime: SessionRuntime,
+  ): import('../types').UpdateCombatOutput {
+    if (!runtime.combatState) {
+      runtime.combatState = { inCombat: false, round: 0, initiativeOrder: [], combatants: [] };
+    }
+    const state = runtime.combatState;
+
+    switch (input.action) {
+      case 'start_combat': {
+        const combatants: Combatant[] = (input.combatants ?? []).map((c: CombatantInput) => ({
+          id: c.id,
+          name: c.name,
+          maxHp: c.maxHp,
+          currentHp: c.currentHp,
+          isNpc: c.isNpc,
+          npcAgentId: c.npcAgentId,
+          conditions: [],
+        }));
+        runtime.combatState = { inCombat: true, round: 1, initiativeOrder: [], combatants };
+        break;
+      }
+      case 'end_combat': {
+        runtime.combatState = { inCombat: false, round: 0, initiativeOrder: [], combatants: [] };
+        break;
+      }
+      case 'set_initiative': {
+        if (input.combatantId !== undefined) {
+          const initiative = typeof input.value === 'number' ? input.value : parseInt(String(input.value), 10);
+          if (!isNaN(initiative)) {
+            const existing = state.initiativeOrder.find((e) => e.combatantId === input.combatantId);
+            if (existing) {
+              existing.initiative = initiative;
+            } else {
+              const combatant = state.combatants.find((c) => c.id === input.combatantId);
+              state.initiativeOrder.push({
+                combatantId: input.combatantId,
+                name: combatant?.name ?? input.combatantId,
+                initiative,
+                isPlayer: !(combatant?.isNpc ?? true),
+              });
+            }
+            state.initiativeOrder.sort((a, b) => b.initiative - a.initiative);
+          }
+        }
+        break;
+      }
+      case 'update_hp': {
+        if (input.combatantId !== undefined) {
+          const hp = typeof input.value === 'number' ? input.value : parseInt(String(input.value), 10);
+          if (!isNaN(hp)) {
+            const combatant = state.combatants.find((c) => c.id === input.combatantId);
+            if (combatant) combatant.currentHp = hp;
+          }
+        }
+        break;
+      }
+      case 'set_condition': {
+        if (input.combatantId !== undefined && typeof input.value === 'string') {
+          const combatant = state.combatants.find((c) => c.id === input.combatantId);
+          if (combatant && !combatant.conditions.includes(input.value)) {
+            combatant.conditions.push(input.value);
+          }
+        }
+        break;
+      }
+      case 'clear_condition': {
+        if (input.combatantId !== undefined && typeof input.value === 'string') {
+          const combatant = state.combatants.find((c) => c.id === input.combatantId);
+          if (combatant) {
+            combatant.conditions = combatant.conditions.filter((c) => c !== input.value);
+          }
+        }
+        break;
+      }
+      case 'next_round': {
+        state.round++;
+        break;
+      }
+    }
+
+    return { combatState: runtime.combatState! };
+  }
+
+  // ── Tool Batch Execution ─────────────────────────────────────────────────
+
+  private batchIsSerial(toolCalls: ToolCall[]): boolean {
+    const serialTools = new Set(['spawn_npc', 'query_npc', 'update_combat']);
+    return toolCalls.some((tc) => serialTools.has(tc.name));
+  }
+
+  private async executeToolBatch(
+    toolCalls: ToolCall[],
+    runtime: SessionRuntime,
+    sessionId: string,
+    turn: number,
+    npcQueriesThisTurn: { count: number },
+    rollCollector: RollSummary[],
+  ): Promise<Array<{ id: string; result: string }>> {
+    const executeOne = async (tc: ToolCall): Promise<{ id: string; result: string }> => {
+      try {
+        let resultObj: unknown;
+        switch (tc.name) {
+          case 'roll_dice':
+            resultObj = await this.handleRollDice(
+              tc.input as RollDiceInput,
+              sessionId,
+              'gm',
+              runtime.campaignId,
+              rollCollector,
+            );
+            break;
+          case 'query_wiki':
+            resultObj = this.handleQueryWiki(tc.input as WikiQueryInput, runtime.campaignId);
+            break;
+          case 'query_rules':
+            resultObj = await this.handleQueryRules(
+              (tc.input as QueryRulesInput).question,
+              runtime,
+              turn,
+            );
+            break;
+          case 'spawn_npc':
+            resultObj = await this.handleSpawnNpc(tc.input as SpawnNpcInput, runtime, sessionId);
+            break;
+          case 'query_npc':
+            resultObj = await this.handleQueryNpc(
+              tc.input as import('../types').QueryNpcInput,
+              runtime,
+              sessionId,
+              turn,
+              npcQueriesThisTurn,
+              rollCollector,
+            );
+            break;
+          case 'update_combat':
+            resultObj = this.handleUpdateCombat(tc.input as UpdateCombatInput, runtime);
+            break;
+          default:
+            resultObj = { error: `Unknown tool: ${tc.name}` };
+        }
+        return { id: tc.id, result: JSON.stringify(resultObj) };
+      } catch (err) {
+        console.error(`[SessionCoordinator] Tool "${tc.name}" failed:`, err);
+        return { id: tc.id, result: JSON.stringify({ error: String(err) }) };
+      }
+    };
+
+    if (this.batchIsSerial(toolCalls)) {
+      const results: Array<{ id: string; result: string }> = [];
+      for (const tc of toolCalls) {
+        results.push(await executeOne(tc));
+      }
+      return results;
+    }
+
+    return Promise.all(toolCalls.map(executeOne));
+  }
+
+  // ── GM Turn Loop ─────────────────────────────────────────────────────────
+
+  private async runGmTurn(
+    userMessage: string,
+    runtime: SessionRuntime,
+    sessionId: string,
+  ): Promise<{ narrative: string; rolls: RollSummary[] }> {
+    runtime.gmAgent.appendToHistory({ role: 'user', content: userMessage });
+
+    const maxToolCalls = runtime.gmAgent.maxToolCallsPerTurn;
+    let toolCallCount = 0;
+    let maxTokensHits = 0;
+    let narrative = '';
+    const npcQueriesThisTurn = { count: 0 };
+    const rollCollector: RollSummary[] = [];
+    const turn = runtime.turnCount;
+
+    while (true) {
+      // Disable tools once limit is reached
+      const overrideTools: LLMTool[] | undefined =
+        toolCallCount >= maxToolCalls ? [] : undefined;
+
+      let response: import('../types').LLMResponse;
+      try {
+        response = await runtime.gmAgent.think(overrideTools);
+      } catch (err) {
+        console.error('[SessionCoordinator] GM think() failed:', err);
+        throw err;
+      }
+
+      const responseText = typeof response.content === 'string' ? response.content : '';
+
+      if (response.stopReason === 'end_turn') {
+        narrative = responseText;
+        runtime.gmAgent.appendToHistory({ role: 'assistant', content: narrative });
+        break;
+      }
+
+      if (response.stopReason === 'max_tokens') {
+        maxTokensHits++;
+        if (maxTokensHits >= 2) {
+          console.warn('[SessionCoordinator] max_tokens hit twice — returning partial response');
+          narrative = responseText || '[Narrative truncated due to length limit]';
+          runtime.gmAgent.appendToHistory({ role: 'assistant', content: narrative });
+          break;
+        }
+        // First truncation: ask to continue
+        runtime.gmAgent.appendToHistory({ role: 'assistant', content: responseText });
+        runtime.gmAgent.appendToHistory({ role: 'user', content: 'Please continue.' });
+        continue;
+      }
+
+      // stop_reason === 'tool_use'
+      const toolCalls = response.toolCalls ?? [];
+      if (toolCalls.length === 0) {
+        // Unexpected: treat as end_turn
+        narrative = responseText;
+        runtime.gmAgent.appendToHistory({ role: 'assistant', content: narrative });
+        break;
+      }
+
+      // Append assistant message with tool_use content blocks
+      const assistantContent: ContentBlock[] = [];
+      if (responseText) {
+        assistantContent.push({ type: 'text', content: responseText });
+      }
+      for (const tc of toolCalls) {
+        assistantContent.push({ type: 'tool_use', id: tc.id, name: tc.name, input: tc.input });
+      }
+      runtime.gmAgent.appendToHistory({ role: 'assistant', content: assistantContent });
+
+      // Execute tools and inject results
+      const toolResults = await this.executeToolBatch(
+        toolCalls,
+        runtime,
+        sessionId,
+        turn,
+        npcQueriesThisTurn,
+        rollCollector,
+      );
+      toolCallCount += toolCalls.length;
+
+      const resultBlocks: ContentBlock[] = toolResults.map((tr) => ({
+        type: 'tool_result' as const,
+        toolUseId: tr.id,
+        content: tr.result,
+      }));
+      runtime.gmAgent.appendToHistory({ role: 'user', content: resultBlocks });
+
+      // Inject limit message after results if now at/over limit
+      if (toolCallCount >= maxToolCalls) {
+        runtime.gmAgent.appendToHistory({
+          role: 'user',
+          content: '[System: tool call limit reached — produce your final narrative response now]',
+        });
+      }
+    }
+
+    const { sanitised, leaks } = GmAgent.sanitiseOutput(narrative);
+    if (leaks.length > 0) {
+      console.warn('[SessionCoordinator] GM-only content leaked in output:', leaks);
+    }
+
+    return { narrative: sanitised, rolls: rollCollector };
+  }
+
+  // ── History Window Management ────────────────────────────────────────────
+
+  private async summariseHistoryIfNeeded(runtime: SessionRuntime): Promise<void> {
+    const history = runtime.gmAgent.getHistory();
+    const windowSize = this.config.session.gmHistoryWindowSize;
+    if (history.length <= windowSize) return;
+
+    const summariseCount = Math.floor(history.length / 2);
+    const toSummarise = history.slice(0, summariseCount);
+    const remaining = history.slice(summariseCount);
+
+    const summarisationHistory: LLMMessage[] = [
+      ...toSummarise,
+      {
+        role: 'user',
+        content:
+          'Please provide a brief summary (max 200 words) of the conversation so far, covering key events and decisions.',
+      },
+    ];
+
+    runtime.gmAgent.restoreHistory(summarisationHistory);
+    let summary = '';
+    try {
+      const response = await runtime.gmAgent.think([]);
+      summary = typeof response.content === 'string' ? response.content : '';
+    } catch (err) {
+      console.error('[SessionCoordinator] History summarisation failed:', err);
+    }
+
+    const summaryMessage: LLMMessage = {
+      role: 'user',
+      content: `[Session Summary — earlier events]\n${summary}`,
+    };
+    runtime.gmAgent.restoreHistory([summaryMessage, ...remaining]);
+  }
+
+  // ── Session State Builder ────────────────────────────────────────────────
+
+  private buildSessionState(runtime: SessionRuntime): SessionState {
+    const activeNpcs: Record<string, NpcAgentState> = {};
+    for (const [npcId, agent] of runtime.activeNpcs) {
+      activeNpcs[npcId] = {
+        npcId,
+        npcName: agent.npcName,
+        history: agent.getHistory(),
+        systemPrompt: '', // regenerated from fresh wiki on resume
+        allowedWikiPaths: Array.from(agent.allowedWikiPaths),
+      };
+    }
+
+    return {
+      sessionId: runtime.sessionId,
+      campaignId: runtime.campaignId,
+      gmHistory: runtime.gmAgent.getHistory(),
+      activeNpcs,
+      combatState: runtime.combatState,
+      lastSceneDescription: runtime.lastSceneDescription,
+      turnCount: runtime.turnCount,
+      pcStateJson: runtime.pcStateJson,
+      pendingOperatorItems: runtime.pendingOperatorItems,
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  // ── Public API ───────────────────────────────────────────────────────────
 
   /**
    * Starts a new session for a campaign.
    * Spec §10.1.
-   *
-   * Sequence:
-   * 1. Create Session record (status='active')
-   * 2. Trigger wiki reindex
-   * 3. wikiIndex.sessionBriefing() → world_context
-   * 4. RulesAgent generates rules summary
-   * 5. GmAgent instantiated with assembled system prompt
-   * 6. NPC agents pre-warmed from suggestedPrewarms
-   * 7. GM sent opening prompt
-   * 8. session_state saved (turn 0)
    */
-  async startSession(
-    campaignId: string,
-    instructions?: string
-  ): Promise<SessionStartResult> {
-    // TODO: Implement
-    void campaignId;
-    void instructions;
-    throw new Error('SessionCoordinator.startSession not implemented');
+  async startSession(campaignId: string, instructions?: string): Promise<SessionStartResult> {
+    const campaign = this.campaignRepo.getById(campaignId);
+    if (!campaign) throw new Error(`Campaign not found: ${campaignId}`);
+
+    const latest = this.sessionRepo.getLatestForCampaign(campaignId);
+    const sessionNumber = (latest?.sessionNumber ?? 0) + 1;
+    const sessionId = crypto.randomUUID();
+    const now = new Date().toISOString();
+
+    const session: Session = {
+      id: sessionId,
+      campaignId,
+      sessionNumber,
+      startedAt: now,
+      endedAt: null,
+      status: 'active',
+      writeupJson: null,
+      recapMarkdown: null,
+    };
+    this.sessionRepo.create(session);
+
+    // Reindex wiki
+    let wikiIndex = this.wikiIndexes.get(campaignId);
+    if (!wikiIndex) {
+      wikiIndex = new WikiIndex(campaign.configJson.vaultPath);
+      this.wikiIndexes.set(campaignId, wikiIndex);
+    }
+    const wikiStats = wikiIndex.rebuild();
+
+    // Build world context
+    const briefing = wikiIndex.sessionBriefing({
+      campaignId,
+      statePagePath: campaign.configJson.statePagePath,
+      pcStatFields: campaign.configJson.pcStatFields as unknown as Record<string, string>,
+    });
+    const worldContext = this.buildWorldContext(briefing, campaign.configJson);
+
+    // Create rules agent
+    const rulesDir = path.join(process.cwd(), 'data', 'campaigns', campaignId, 'rules');
+    const rulesProvider = this.createProvider(this.config.llm.agents.rules);
+    const rulesAgent = new RulesAgent(rulesProvider, rulesDir, {
+      gameSystem: campaign.configJson.gameSystem,
+      rulesInstructions: campaign.configJson.rulesInstructions,
+      rulesContextLimit: this.config.session.rulesContextLimit,
+    });
+    const rulesSummary = await rulesAgent.generateSessionSummary();
+
+    // Create GM agent
+    const gmProvider = this.createProvider();
+    const gmAgent = new GmAgent(gmProvider, {
+      gameSystem: campaign.configJson.gameSystem,
+      rulesSummary,
+      worldContext,
+      sessionInstructions: instructions ?? campaign.configJson.sessionInstructions,
+      maxToolCallsPerTurn: this.config.session.maxToolCallsPerTurn,
+    });
+
+    // Build runtime
+    const pcStateJson: Record<string, PcSnapshot> = {};
+    for (const pc of briefing.partyMembers) {
+      pcStateJson[pc.name] = pc;
+    }
+
+    const runtime: SessionRuntime = {
+      campaignId,
+      sessionId,
+      sessionNumber,
+      gmAgent,
+      rulesAgent,
+      activeNpcs: new Map(),
+      combatState: null,
+      lastSceneDescription: '',
+      turnCount: 0,
+      pcStateJson,
+      pendingOperatorItems: [],
+    };
+    this.runtimes.set(sessionId, runtime);
+
+    // Pre-warm suggested NPCs
+    for (const npcName of briefing.suggestedPrewarms) {
+      try {
+        await this.handleSpawnNpc({ name: npcName }, runtime, sessionId);
+      } catch (err) {
+        console.warn(`[SessionCoordinator] Pre-warm failed for NPC "${npcName}":`, err);
+      }
+    }
+
+    // Send opening prompt and get initial narrative
+    const { narrative, rolls } = await this.runGmTurn(
+      'A new session is beginning. Greet the player and set the scene.',
+      runtime,
+      sessionId,
+    );
+
+    // Save initial state (turn 0)
+    this.sessionRepo.saveState(sessionId, this.buildSessionState(runtime));
+
+    void rolls; // Opening rolls not returned in SessionStartResult
+    return { sessionId, sessionNumber, output: narrative, wikiStats };
   }
 
   /**
@@ -68,92 +991,354 @@ export class SessionCoordinator {
    * Spec §10.2.
    */
   async resumeSession(sessionId: string): Promise<SessionResumeResult> {
-    // TODO: Implement
-    // 1. Load session_state from SQLite
-    // 2. Trigger wiki reindex
-    // 3. GmAgent reinstantiated with restored gm_history_json
-    // 4. Active NPC agents reinstantiated from active_npcs_json
-    // 5. GM sent re-orientation prompt
-    void sessionId;
-    throw new Error('SessionCoordinator.resumeSession not implemented');
+    const state = this.sessionRepo.loadState(sessionId);
+    if (!state) throw new Error(`Session state not found: ${sessionId}`);
+
+    const session = this.sessionRepo.getById(sessionId);
+    if (!session) throw new Error(`Session not found: ${sessionId}`);
+
+    const campaign = this.campaignRepo.getById(state.campaignId);
+    if (!campaign) throw new Error(`Campaign not found: ${state.campaignId}`);
+
+    // Reindex wiki
+    let wikiIndex = this.wikiIndexes.get(state.campaignId);
+    if (!wikiIndex) {
+      wikiIndex = new WikiIndex(campaign.configJson.vaultPath);
+      this.wikiIndexes.set(state.campaignId, wikiIndex);
+    }
+    wikiIndex.rebuild();
+
+    // Rebuild world context
+    const briefing = wikiIndex.sessionBriefing({
+      campaignId: state.campaignId,
+      statePagePath: campaign.configJson.statePagePath,
+      pcStatFields: campaign.configJson.pcStatFields as unknown as Record<string, string>,
+    });
+    const worldContext = this.buildWorldContext(briefing, campaign.configJson);
+
+    // Recreate rules agent
+    const rulesDir = path.join(process.cwd(), 'data', 'campaigns', state.campaignId, 'rules');
+    const rulesProvider = this.createProvider(this.config.llm.agents.rules);
+    const rulesAgent = new RulesAgent(rulesProvider, rulesDir, {
+      gameSystem: campaign.configJson.gameSystem,
+      rulesInstructions: campaign.configJson.rulesInstructions,
+      rulesContextLimit: this.config.session.rulesContextLimit,
+    });
+    const rulesSummary = await rulesAgent.generateSessionSummary();
+
+    // Recreate GM agent with restored history
+    const gmProvider = this.createProvider();
+    const gmAgent = new GmAgent(gmProvider, {
+      gameSystem: campaign.configJson.gameSystem,
+      rulesSummary,
+      worldContext,
+      sessionInstructions: campaign.configJson.sessionInstructions,
+      maxToolCallsPerTurn: this.config.session.maxToolCallsPerTurn,
+    });
+    gmAgent.restoreFromHistory(state.gmHistory);
+
+    // Recreate NPC agents from saved state
+    const activeNpcs = new Map<string, NpcAgent>();
+    for (const [npcId, npcState] of Object.entries(state.activeNpcs)) {
+      const wikiResult = this.handleQueryWiki(
+        { pageTitle: npcState.npcName, followLinks: true, linkDepth: 1, maxPages: 5 },
+        state.campaignId,
+      );
+
+      let memories: NpcMemoryRecord[] = [];
+      try {
+        memories = this.npcMemoryRepo.getForSession(npcId, sessionId);
+      } catch {}
+
+      const context: NpcContext = {
+        ...this.assembleNpcContext(npcId, npcState.npcName, undefined, wikiResult, memories, false),
+        allowedWikiPaths: npcState.allowedWikiPaths, // restore original scope
+      };
+
+      const npcProvider = this.createProvider(this.config.llm.agents.world);
+      const npcAgent = new NpcAgent(npcProvider, context);
+      npcAgent.restoreFromHistory(npcState.history);
+      activeNpcs.set(npcId, npcAgent);
+    }
+
+    const runtime: SessionRuntime = {
+      campaignId: state.campaignId,
+      sessionId,
+      sessionNumber: session.sessionNumber,
+      gmAgent,
+      rulesAgent,
+      activeNpcs,
+      combatState: state.combatState,
+      lastSceneDescription: state.lastSceneDescription,
+      turnCount: state.turnCount,
+      pcStateJson: state.pcStateJson,
+      pendingOperatorItems: state.pendingOperatorItems,
+    };
+    this.runtimes.set(sessionId, runtime);
+
+    const { narrative } = await this.runGmTurn(
+      'The session is resuming. Briefly re-establish the scene.',
+      runtime,
+      sessionId,
+    );
+
+    return { sessionId, output: narrative };
   }
 
   /**
    * Processes a player turn — the core game loop.
    * Spec §3.1 (tool call loop) + §10.3.
-   *
-   * Tool call loop:
-   * 1. Append player input to GM history
-   * 2. Run GM tool call loop:
-   *    a. Call LLM
-   *    b. If end_turn: return narrative
-   *    c. If max_tokens: handle truncation (ask to continue, or return partial on second truncation)
-   *    d. If tool_use: dispatch tools (parallel or serial per batch policy), inject results, loop
-   *    e. If toolCallCount > maxToolCallsPerTurn: inject limit message, set tools=[] for next call
-   * 3. Save turn to turns table
-   * 4. Overwrite session_state
-   * 5. Return TurnResponse (with gm_only output guard applied)
    */
   async submitTurn(sessionId: string, input: string): Promise<TurnResponse> {
-    // TODO: Implement
-    void sessionId;
-    void input;
-    throw new Error('SessionCoordinator.submitTurn not implemented');
+    const runtime = this.runtimes.get(sessionId);
+    if (!runtime) throw new Error(`No active session: ${sessionId}`);
+
+    await this.summariseHistoryIfNeeded(runtime);
+
+    const { narrative, rolls } = await this.runGmTurn(input, runtime, sessionId);
+
+    runtime.turnCount++;
+    const turnId = crypto.randomUUID();
+
+    try {
+      const db = this.getDb(runtime.campaignId);
+      db.prepare(
+        `INSERT INTO turns (id, session_id, turn_number, player_input, gm_output, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      ).run(turnId, sessionId, runtime.turnCount, input, narrative, new Date().toISOString());
+    } catch (err) {
+      console.error('[SessionCoordinator] Failed to save turn record:', err);
+    }
+
+    this.sessionRepo.saveState(sessionId, this.buildSessionState(runtime));
+
+    return { turnId, sessionId, output: narrative, rolls, turnNumber: runtime.turnCount };
   }
 
   /**
    * Ends a session.
    * Spec §10.4.
-   *
-   * Sequence (ORDER MATTERS):
-   * 1. Prompt GM for SessionWriteup JSON (retry max 2× on malformed response)
-   * 2. Retire all active NPC agents (final memory consolidation → npc_memories first)
-   * 3. Compile Session Recap Document
-   * 4. Mark all npc_memories for session as incorporated=true
-   * 5. Mark session as completed
-   * 6. Return recap
    */
   async endSession(sessionId: string): Promise<SessionEndResult> {
-    // TODO: Implement
-    void sessionId;
-    throw new Error('SessionCoordinator.endSession not implemented');
+    const runtime = this.runtimes.get(sessionId);
+    if (!runtime) throw new Error(`No active session: ${sessionId}`);
+
+    const session = this.sessionRepo.getById(sessionId);
+    if (!session) throw new Error(`Session record not found: ${sessionId}`);
+
+    // Step 1: Prompt GM for SessionWriteup JSON (up to 3 attempts)
+    const writeupPrompt =
+      'The session has ended. Produce a structured writeup as JSON only:\n' +
+      '{\n' +
+      '  "sessionId": "<string>",\n' +
+      '  "summary": "<one paragraph>",\n' +
+      '  "narrative": "<full prose narrative>",\n' +
+      '  "keyEvents": ["<event>"],\n' +
+      '  "npcChanges": [{"npcId":"...","npcName":"...","wikiPath":"...","changeType":"new_encounter|relationship_change|knowledge_gained|status_change","newStatus":"...","description":"..."}],\n' +
+      '  "worldStateChanges": ["<change>"],\n' +
+      '  "partyStateChanges": {"characterStates":[{"name":"...","wikiPath":"...","statChanges":{},"notes":"..."}],"location":"<wiki path>","situation":"<one sentence>"},\n' +
+      '  "questProgress": [{"moduleOrThread":"...","wikiPath":"...","update":"..."}],\n' +
+      '  "openThreads": ["<thread>"],\n' +
+      '  "pendingOperatorItems": []\n' +
+      '}\n\nRespond with JSON only — no other text.';
+
+    let writeup: SessionWriteup | null = null;
+    for (let attempt = 0; attempt <= 2; attempt++) {
+      const prompt =
+        attempt === 0
+          ? writeupPrompt
+          : 'Your response was not valid JSON. Please respond with valid JSON only matching the SessionWriteup schema.';
+      try {
+        runtime.gmAgent.appendToHistory({ role: 'user', content: prompt });
+        const response = await runtime.gmAgent.think([]);
+        const raw = typeof response.content === 'string' ? response.content : '';
+        runtime.gmAgent.appendToHistory({ role: 'assistant', content: raw });
+        writeup = parseSessionWriteup(raw, sessionId);
+        if (writeup) break;
+        console.warn(`[SessionCoordinator] endSession: malformed writeup on attempt ${attempt + 1}`);
+      } catch (err) {
+        console.error('[SessionCoordinator] endSession writeup generation failed:', err);
+        break;
+      }
+    }
+
+    if (!writeup) {
+      writeup = {
+        sessionId,
+        summary: 'Session writeup unavailable.',
+        narrative: '',
+        keyEvents: [],
+        npcChanges: [],
+        worldStateChanges: [],
+        partyStateChanges: { characterStates: [], location: '', situation: '' },
+        questProgress: [],
+        openThreads: [],
+        pendingOperatorItems: [],
+      };
+    }
+
+    // Merge accumulated pendingOperatorItems from runtime into writeup
+    writeup.pendingOperatorItems = [
+      ...runtime.pendingOperatorItems,
+      ...(writeup.pendingOperatorItems ?? []),
+    ];
+
+    // Apply gm_only guard to all string fields
+    writeup.summary = GmAgent.sanitiseOutput(writeup.summary).sanitised;
+    writeup.narrative = GmAgent.sanitiseOutput(writeup.narrative).sanitised;
+    writeup.keyEvents = writeup.keyEvents.map((e) => GmAgent.sanitiseOutput(e).sanitised);
+    writeup.worldStateChanges = writeup.worldStateChanges.map(
+      (c) => GmAgent.sanitiseOutput(c).sanitised,
+    );
+    writeup.openThreads = writeup.openThreads.map((t) => GmAgent.sanitiseOutput(t).sanitised);
+
+    // Step 2: Retire all active NPCs
+    for (const [npcId, npcAgent] of runtime.activeNpcs) {
+      try {
+        const memorySummary = await npcAgent.consolidateMemory();
+        if (!memorySummary.skip && memorySummary.memory) {
+          this.npcMemoryRepo.append({
+            id: crypto.randomUUID(),
+            campaignId: runtime.campaignId,
+            sessionId,
+            npcId,
+            npcName: npcAgent.npcName,
+            memory: memorySummary.memory,
+            importance: memorySummary.importance ?? 'minor',
+            incorporated: false,
+            createdAt: new Date().toISOString(),
+          });
+        }
+        const npcChange = writeup.npcChanges.find(
+          (c) => c.npcId === npcId || c.npcName.toLowerCase() === npcAgent.npcName.toLowerCase(),
+        );
+        if (npcChange?.newStatus) {
+          this.npcRepo.updateStatus(npcId, npcChange.newStatus, session.sessionNumber);
+        }
+      } catch (err) {
+        console.error(`[SessionCoordinator] NPC retirement failed for ${npcAgent.npcName}:`, err);
+      }
+    }
+
+    // Step 3: Compile recap data from DB
+    const db = this.getDb(runtime.campaignId);
+    const campaign = this.campaignRepo.getById(runtime.campaignId);
+
+    const npcMemories = this.npcMemoryRepo.getUnincorporatedForSession(sessionId);
+
+    const diceRollRows = db
+      .prepare(`SELECT * FROM dice_rolls WHERE session_id = ?`)
+      .all(sessionId) as Array<{
+        id: string;
+        session_id: string;
+        agent_id: string;
+        expression: string;
+        rolls_json: string;
+        modifier: number;
+        total: number;
+        reason: string | null;
+        secret: number;
+        created_at: string;
+      }>;
+    const diceRolls: DiceRollRecord[] = diceRollRows.map((r) => ({
+      id: r.id,
+      sessionId: r.session_id,
+      agentId: r.agent_id,
+      expression: r.expression,
+      rollsJson: r.rolls_json,
+      modifier: r.modifier,
+      total: r.total,
+      reason: r.reason,
+      secret: r.secret === 1,
+      createdAt: r.created_at,
+    }));
+
+    const turnRows = db
+      .prepare(`SELECT * FROM turns WHERE session_id = ? ORDER BY turn_number`)
+      .all(sessionId) as Array<{
+        id: string;
+        session_id: string;
+        turn_number: number;
+        player_input: string | null;
+        gm_output: string;
+        created_at: string;
+      }>;
+    const turns: TurnRecord[] = turnRows.map((r) => ({
+      id: r.id,
+      sessionId: r.session_id,
+      turnNumber: r.turn_number,
+      playerInput: r.player_input,
+      gmOutput: r.gm_output,
+      createdAt: r.created_at,
+    }));
+
+    const recapMarkdown = generateRecap({
+      sessionId,
+      sessionNumber: session.sessionNumber,
+      campaignName: campaign?.name ?? runtime.campaignId,
+      sessionDate: new Date().toISOString().split('T')[0]!,
+      turnCount: runtime.turnCount,
+      writeup,
+      npcMemories,
+      diceRolls,
+      turns,
+      pcState: runtime.pcStateJson,
+      pendingOperatorItems: runtime.pendingOperatorItems,
+    });
+
+    // Step 4: Mark all memories incorporated
+    this.npcMemoryRepo.markAllIncorporated(sessionId);
+
+    // Step 5: Complete session record
+    this.sessionRepo.complete(sessionId, writeup, recapMarkdown);
+
+    // Step 6: Remove runtime
+    this.runtimes.delete(sessionId);
+
+    return { sessionId, recapMarkdown };
   }
 
   /**
    * Triggers a wiki reindex for a campaign.
-   * Spec §3.2 bullet 7 + §6.5.
+   * Spec §6.5.
    */
-  async reindexWiki(campaignId: string): Promise<WikiIndexStats> {
-    // TODO: Implement — call wikiIndex.rebuild() for the campaign and return stats
-    void campaignId;
-    throw new Error('SessionCoordinator.reindexWiki not implemented');
+  reindexWiki(campaignId: string): WikiIndexStats {
+    const wikiIndex = this.wikiIndexes.get(campaignId);
+    if (!wikiIndex) {
+      console.warn(`[SessionCoordinator] reindexWiki: no wiki index for campaign ${campaignId}`);
+      return { pageCount: 0, lastIndexed: new Date().toISOString(), vaultPath: '' };
+    }
+    return wikiIndex.rebuild();
   }
+}
 
-  // ── Private: tool dispatch ────────────────────────────────────────────────
+// ── Module-level helpers ──────────────────────────────────────────────────────
 
-  /**
-   * Determines whether a batch of tool calls contains any serial tools.
-   * Serial tools: spawn_npc, query_npc, update_combat.
-   * If any serial tool is present, entire batch executes in emitted order.
-   */
-  private static batchIsSerial(toolNames: string[]): boolean {
-    const serialTools = new Set(['spawn_npc', 'query_npc', 'update_combat']);
-    return toolNames.some((name) => serialTools.has(name));
+function parseSessionWriteup(raw: string, sessionId: string): SessionWriteup | null {
+  const match = raw.match(/```(?:json)?\s*([\s\S]*?)```/) ?? raw.match(/(\{[\s\S]*\})/s);
+  const jsonStr = match ? match[1].trim() : raw.trim();
+  try {
+    const parsed = JSON.parse(jsonStr) as Partial<SessionWriteup>;
+    if (typeof parsed.summary === 'string' && typeof parsed.narrative === 'string' && Array.isArray(parsed.keyEvents)) {
+      return {
+        sessionId: (parsed.sessionId as string | undefined) ?? sessionId,
+        summary: parsed.summary,
+        narrative: parsed.narrative,
+        keyEvents: parsed.keyEvents as string[],
+        npcChanges: (parsed.npcChanges ?? []) as SessionWriteup['npcChanges'],
+        worldStateChanges: (parsed.worldStateChanges ?? []) as string[],
+        partyStateChanges: (parsed.partyStateChanges as SessionWriteup['partyStateChanges']) ?? {
+          characterStates: [],
+          location: '',
+          situation: '',
+        },
+        questProgress: (parsed.questProgress ?? []) as SessionWriteup['questProgress'],
+        openThreads: (parsed.openThreads ?? []) as string[],
+        pendingOperatorItems: (parsed.pendingOperatorItems ?? []) as SessionWriteup['pendingOperatorItems'],
+      };
+    }
+    return null;
+  } catch {
+    return null;
   }
-
-  // TODO: Add private methods:
-  // - runGmToolLoop(sessionId): runs the full tool call loop for one player turn
-  // - dispatchTool(toolCall, sessionState): routes to correct handler
-  // - handleRollDice(input): calls DiceRoller, saves to dice_rolls
-  // - handleQueryWiki(input, npcAllowedPaths?): calls WikiIndex.query()
-  // - handleQueryRules(input, sessionState): calls RulesAgent.ask(), records PendingRuling if needed
-  // - handleSpawnNpc(input, sessionState): wiki lookup + NpcContext assembly + agent instantiation
-  // - handleQueryNpc(input, sessionState): NpcAgent.think() + memory consolidation
-  // - handleUpdateCombat(input, sessionState): mutates combatState in place
-  // - spawnNpcFromWiki(name, isGroup, sessionState): happy path with wiki page
-  // - spawnNpcFromHint(name, hint, isGroup, sessionState): emergent NPC path
-  // - retireNpcAgent(npcId, sessionState): final memory consolidation + npc_memories insert
-  // - summariseGmHistory(history): sliding window summarisation when > gmHistoryWindowSize
-  // - applyGmOnlyGuard(text): delegates to GmAgent.sanitiseOutput()
-  // - buildStatePageBlock(writeup, pcState, template): formats state page for recap
 }
