@@ -1,0 +1,60 @@
+server:
+  port: 3000
+  authToken: "${AUTH_TOKEN}"
+
+llm:
+  provider: "anthropic"
+  apiKeyEnvVar: "ANTHROPIC_API_KEY"
+  model: "claude-opus-4-5"
+  temperature: 0.8
+  maxTokens: 4096
+  agents:
+    rules:
+      temperature: 0.2
+      maxTokens: 2048
+      model: "claude-haiku-4-5-20251001"
+    world:
+      temperature: 0.3
+      maxTokens: 2048
+
+session:
+  maxToolCallsPerTurn: 10
+  maxNpcAgentsPerTurn: 3
+  gmHistoryWindowSize: 20
+  rulesContextLimit: 80000
+
+wiki:
+  excludePatterns:
+    - ".obsidian/**"
+    - "_templates/**"
+    - "*.excalidraw.md"
+  hubPageTypes:
+    - "hub"
+    - "schema"
+  defaultLinkDepth: 1
+  defaultMaxPages: 5
+  maxLinkDepth: 2
+  reindexOnSessionStart: true
+
+recap:
+  includeSummary: true
+  includeNarrative: true
+  includeKeyEvents: true
+  includeWorldStateChanges: true
+  includePartyStatus: true
+  includeNpcUpdates: true
+  includeQuestProgress: true
+  includeOpenThreads: true
+  includeOperatorItems: true
+  includeStatePageBlock: true
+  includeDiceRollSummary: true
+  includeRawTranscript: true
+
+persistence:
+  dbDirectory: "./data/db"
+
+logging:
+  level: "info"
+  logDiceRolls: true
+  logWikiQueries: true
+  logToolCalls: true

@@ -1,0 +1,80 @@
+import { LLMMessage, LLMProvider, LLMRequest, LLMResponse, LLMTool } from '../types';
+
+/**
+ * Abstract base class for all agents (GM, NPC, Rules).
+ *
+ * Each agent owns:
+ * - A system prompt (assembled at instantiation)
+ * - A conversation history (sliding window managed by subclass or coordinator)
+ * - A reference to the LLM provider
+ * - A tool set appropriate for its role
+ *
+ * The `think()` method sends the current history to the LLM and returns the response.
+ * Tool call loop execution is handled by the Session Coordinator, not the agent.
+ */
+export abstract class BaseAgent {
+  protected readonly provider: LLMProvider;
+  protected readonly systemPrompt: string;
+  protected history: LLMMessage[];
+  protected readonly tools: LLMTool[];
+  protected readonly maxTokens: number;
+  protected readonly temperature: number;
+
+  constructor(
+    provider: LLMProvider,
+    systemPrompt: string,
+    tools: LLMTool[],
+    options: { maxTokens?: number; temperature?: number } = {}
+  ) {
+    this.provider = provider;
+    this.systemPrompt = systemPrompt;
+    this.tools = tools;
+    this.history = [];
+    this.maxTokens = options.maxTokens ?? 4096;
+    this.temperature = options.temperature ?? 0.8;
+  }
+
+  /**
+   * Sends a message to the LLM with the current history and returns the response.
+   * The caller (Session Coordinator) is responsible for appending the user message
+   * to history before calling think(), and for appending the response afterward.
+   */
+  async think(overrideTools?: LLMTool[]): Promise<LLMResponse> {
+    const request: LLMRequest = {
+      messages: this.history,
+      tools: overrideTools ?? this.tools,
+      maxTokens: this.maxTokens,
+      temperature: this.temperature,
+      systemPrompt: this.systemPrompt,
+    };
+    return this.provider.complete(request);
+  }
+
+  /**
+   * Appends a message to the conversation history.
+   */
+  appendToHistory(message: LLMMessage): void {
+    this.history.push(message);
+  }
+
+  /**
+   * Returns a snapshot of the current conversation history.
+   */
+  getHistory(): LLMMessage[] {
+    return [...this.history];
+  }
+
+  /**
+   * Replaces the conversation history (used on session resume).
+   */
+  restoreHistory(history: LLMMessage[]): void {
+    this.history = [...history];
+  }
+
+  /**
+   * Clears the conversation history.
+   */
+  clearHistory(): void {
+    this.history = [];
+  }
+}

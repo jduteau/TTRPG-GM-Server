@@ -1,0 +1,79 @@
+import * as fs from 'fs';
+import * as path from 'path';
+import { LLMMessage, LLMProvider } from '../types';
+import { BaseAgent } from './base-agent';
+import { getGmTools } from '../tools/tool-registry';
+
+const GM_ONLY_LEAK_REGEX = /\[GM ONLY:[^\]]*\]/g;
+
+export interface GmAgentOptions {
+  gameSystem: string;
+  rulesSummary: string;
+  worldContext: string;
+  sessionInstructions?: string;
+  maxToolCallsPerTurn?: number;
+  maxTokens?: number;
+  temperature?: number;
+}
+
+/**
+ * GM Agent — primary player-facing agent.
+ *
+ * Responsible for:
+ * - Narrative prose and scene management
+ * - Orchestrating tool calls (roll_dice, query_wiki, query_rules, spawn_npc, query_npc, update_combat)
+ * - Maintaining the conversation history (sliding window managed by coordinator)
+ *
+ * The tool call loop is executed by the Session Coordinator, not this class.
+ * This class holds the history and system prompt; think() fires a single LLM call.
+ *
+ * Spec §5.1.
+ */
+export class GmAgent extends BaseAgent {
+  readonly maxToolCallsPerTurn: number;
+
+  constructor(provider: LLMProvider, options: GmAgentOptions) {
+    const systemPrompt = GmAgent.buildSystemPrompt(options);
+    super(provider, systemPrompt, getGmTools(), {
+      maxTokens: options.maxTokens ?? 4096,
+      temperature: options.temperature ?? 0.8,
+    });
+    this.maxToolCallsPerTurn = options.maxToolCallsPerTurn ?? 10;
+  }
+
+  /**
+   * Strips [GM ONLY: ...] tags from player-facing output before returning it.
+   * Spec §5.1 gm_only output guard.
+   * Regex: /\[GM ONLY:[^\]]*\]/g — conservative, only strips complete tags.
+   */
+  static sanitiseOutput(text: string): { sanitised: string; leaks: string[] } {
+    const leaks: string[] = [];
+    const sanitised = text.replace(GM_ONLY_LEAK_REGEX, (match) => {
+      leaks.push(match);
+      return '';
+    });
+    return { sanitised, leaks };
+  }
+
+  // ── Private helpers ──────────────────────────────────────────────────────
+
+  private static buildSystemPrompt(options: GmAgentOptions): string {
+    const templatePath = path.join(__dirname, '..', 'prompts', 'gm-base.txt');
+    let template = fs.readFileSync(templatePath, 'utf-8');
+
+    template = template
+      .replace('{game_system}', options.gameSystem)
+      .replace('{rules_summary}', options.rulesSummary)
+      .replace('{world_context}', options.worldContext)
+      .replace('{session_instructions}', options.sessionInstructions ?? '');
+
+    return template;
+  }
+
+  /**
+   * Restores history from a saved NpcAgentState (session resume).
+   */
+  restoreFromHistory(history: LLMMessage[]): void {
+    this.restoreHistory(history);
+  }
+}
