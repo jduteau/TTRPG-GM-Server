@@ -1,3 +1,5 @@
+import Database from 'better-sqlite3';
+
 export interface NpcRecord {
   id: string;
   campaignId: string;
@@ -17,26 +19,86 @@ export interface NpcRepository {
   updateStatus(id: string, status: string, sessionNumber: number): void;
 }
 
-// TODO: Implement using better-sqlite3 via getDb(campaignId)
+interface NpcRow {
+  id: string;
+  campaign_id: string;
+  name: string;
+  wiki_path: string | null;
+  status: string;
+  first_encountered_session: number | null;
+  last_encountered_session: number | null;
+  created_at: string;
+  updated_at: string;
+}
 
+function rowToNpcRecord(row: NpcRow): NpcRecord {
+  return {
+    id: row.id,
+    campaignId: row.campaign_id,
+    name: row.name,
+    wikiPath: row.wiki_path,
+    status: row.status,
+    firstEncounteredSession: row.first_encountered_session,
+    lastEncounteredSession: row.last_encountered_session,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+/**
+ * SQLite-backed NPC repository.
+ * Pass the campaign-scoped DB (getDb(campaignId)) in production,
+ * or a Database(':memory:') instance in tests.
+ */
 export class SqliteNpcRepository implements NpcRepository {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  upsert(_npc: NpcRecord): void {
-    throw new Error('Not implemented');
+  private readonly db: Database.Database;
+
+  constructor(db: Database.Database) {
+    this.db = db;
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  getById(_id: string): NpcRecord | null {
-    throw new Error('Not implemented');
+  upsert(npc: NpcRecord): void {
+    this.db
+      .prepare(
+        `INSERT OR REPLACE INTO npcs
+           (id, campaign_id, name, wiki_path, status,
+            first_encountered_session, last_encountered_session, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        npc.id,
+        npc.campaignId,
+        npc.name,
+        npc.wikiPath,
+        npc.status,
+        npc.firstEncounteredSession,
+        npc.lastEncounteredSession,
+        npc.createdAt,
+        npc.updatedAt,
+      );
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  getByCampaign(_campaignId: string): NpcRecord[] {
-    throw new Error('Not implemented');
+  getById(id: string): NpcRecord | null {
+    const row = this.db
+      .prepare('SELECT * FROM npcs WHERE id = ?')
+      .get(id) as NpcRow | undefined;
+    return row ? rowToNpcRecord(row) : null;
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  updateStatus(_id: string, _status: string, _sessionNumber: number): void {
-    throw new Error('Not implemented');
+  getByCampaign(campaignId: string): NpcRecord[] {
+    const rows = this.db
+      .prepare('SELECT * FROM npcs WHERE campaign_id = ? ORDER BY name')
+      .all(campaignId) as NpcRow[];
+    return rows.map(rowToNpcRecord);
+  }
+
+  updateStatus(id: string, status: string, sessionNumber: number): void {
+    this.db
+      .prepare(
+        `UPDATE npcs
+         SET status = ?, last_encountered_session = ?, updated_at = ?
+         WHERE id = ?`,
+      )
+      .run(status, sessionNumber, new Date().toISOString(), id);
   }
 }

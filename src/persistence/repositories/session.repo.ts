@@ -1,4 +1,14 @@
-import { Session, SessionState, SessionWriteup } from '../../types';
+import Database from 'better-sqlite3';
+import {
+  Session,
+  SessionState,
+  SessionWriteup,
+  LLMMessage,
+  NpcAgentState,
+  CombatState,
+  PcSnapshot,
+  PendingOperatorItem,
+} from '../../types';
 
 export interface SessionRepository {
   create(session: Session): void;
@@ -9,36 +19,164 @@ export interface SessionRepository {
   complete(sessionId: string, writeup: SessionWriteup, recap: string): void;
 }
 
-// TODO: Implement using better-sqlite3 via getDb(campaignId)
+interface SessionRow {
+  id: string;
+  campaign_id: string;
+  session_number: number;
+  started_at: string;
+  ended_at: string | null;
+  status: 'active' | 'completed' | 'abandoned';
+  writeup_json: string | null;
+  recap_markdown: string | null;
+}
 
+interface SessionStateRow {
+  session_id: string;
+  campaign_id: string; // joined from sessions
+  gm_history_json: string;
+  active_npcs_json: string;
+  combat_state_json: string | null;
+  scene_description: string | null;
+  turn_count: number;
+  pc_state_json: string;
+  pending_operator_items_json: string;
+  updated_at: string;
+}
+
+function rowToSession(row: SessionRow): Session {
+  return {
+    id: row.id,
+    campaignId: row.campaign_id,
+    sessionNumber: row.session_number,
+    startedAt: row.started_at,
+    endedAt: row.ended_at,
+    status: row.status,
+    writeupJson: row.writeup_json,
+    recapMarkdown: row.recap_markdown,
+  };
+}
+
+function rowToSessionState(row: SessionStateRow): SessionState {
+  return {
+    sessionId: row.session_id,
+    campaignId: row.campaign_id,
+    gmHistory: JSON.parse(row.gm_history_json) as LLMMessage[],
+    activeNpcs: JSON.parse(row.active_npcs_json) as Record<string, NpcAgentState>,
+    combatState: row.combat_state_json
+      ? (JSON.parse(row.combat_state_json) as CombatState)
+      : null,
+    lastSceneDescription: row.scene_description ?? '',
+    turnCount: row.turn_count,
+    pcStateJson: JSON.parse(row.pc_state_json) as Record<string, PcSnapshot>,
+    pendingOperatorItems: JSON.parse(
+      row.pending_operator_items_json,
+    ) as PendingOperatorItem[],
+    updatedAt: row.updated_at,
+  };
+}
+
+/**
+ * SQLite-backed session repository.
+ * Pass the campaign-scoped DB (getDb(campaignId)) in production,
+ * or a Database(':memory:') instance in tests.
+ */
 export class SqliteSessionRepository implements SessionRepository {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  create(_session: Session): void {
-    throw new Error('Not implemented');
+  private readonly db: Database.Database;
+
+  constructor(db: Database.Database) {
+    this.db = db;
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  getById(_id: string): Session | null {
-    throw new Error('Not implemented');
+  create(session: Session): void {
+    this.db
+      .prepare(
+        `INSERT INTO sessions
+           (id, campaign_id, session_number, started_at, ended_at, status, writeup_json, recap_markdown)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        session.id,
+        session.campaignId,
+        session.sessionNumber,
+        session.startedAt,
+        session.endedAt,
+        session.status,
+        session.writeupJson,
+        session.recapMarkdown,
+      );
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  getLatestForCampaign(_campaignId: string): Session | null {
-    throw new Error('Not implemented');
+  getById(id: string): Session | null {
+    const row = this.db
+      .prepare('SELECT * FROM sessions WHERE id = ?')
+      .get(id) as SessionRow | undefined;
+    return row ? rowToSession(row) : null;
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  saveState(_sessionId: string, _state: SessionState): void {
-    throw new Error('Not implemented');
+  getLatestForCampaign(campaignId: string): Session | null {
+    const row = this.db
+      .prepare(
+        `SELECT * FROM sessions
+         WHERE campaign_id = ?
+         ORDER BY session_number DESC
+         LIMIT 1`,
+      )
+      .get(campaignId) as SessionRow | undefined;
+    return row ? rowToSession(row) : null;
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  loadState(_sessionId: string): SessionState | null {
-    throw new Error('Not implemented');
+  saveState(sessionId: string, state: SessionState): void {
+    this.db
+      .prepare(
+        `INSERT INTO session_state
+           (session_id, gm_history_json, active_npcs_json, combat_state_json,
+            scene_description, turn_count, pc_state_json, pending_operator_items_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(session_id) DO UPDATE SET
+           gm_history_json          = excluded.gm_history_json,
+           active_npcs_json         = excluded.active_npcs_json,
+           combat_state_json        = excluded.combat_state_json,
+           scene_description        = excluded.scene_description,
+           turn_count               = excluded.turn_count,
+           pc_state_json            = excluded.pc_state_json,
+           pending_operator_items_json = excluded.pending_operator_items_json,
+           updated_at               = excluded.updated_at`,
+      )
+      .run(
+        sessionId,
+        JSON.stringify(state.gmHistory),
+        JSON.stringify(state.activeNpcs),
+        state.combatState ? JSON.stringify(state.combatState) : null,
+        state.lastSceneDescription,
+        state.turnCount,
+        JSON.stringify(state.pcStateJson),
+        JSON.stringify(state.pendingOperatorItems),
+        state.updatedAt,
+      );
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  complete(_sessionId: string, _writeup: SessionWriteup, _recap: string): void {
-    throw new Error('Not implemented');
+  loadState(sessionId: string): SessionState | null {
+    const row = this.db
+      .prepare(
+        `SELECT ss.*, s.campaign_id
+         FROM session_state ss
+         JOIN sessions s ON ss.session_id = s.id
+         WHERE ss.session_id = ?`,
+      )
+      .get(sessionId) as SessionStateRow | undefined;
+    return row ? rowToSessionState(row) : null;
+  }
+
+  complete(sessionId: string, writeup: SessionWriteup, recap: string): void {
+    this.db
+      .prepare(
+        `UPDATE sessions
+         SET status = 'completed',
+             ended_at = ?,
+             writeup_json = ?,
+             recap_markdown = ?
+         WHERE id = ?`,
+      )
+      .run(new Date().toISOString(), JSON.stringify(writeup), recap, sessionId);
   }
 }

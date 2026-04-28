@@ -1,5 +1,10 @@
 import Anthropic from '@anthropic-ai/sdk';
-import { LLMProvider, LLMProviderConfig, LLMRequest, LLMResponse, ToolCall } from '../types';
+import { LLMMessage, LLMProvider, LLMProviderConfig, LLMRequest, LLMResponse, ToolCall } from '../types';
+
+/** Maximum retry attempts on transient errors. */
+const MAX_RETRIES = 3;
+/** Base delay (ms) for exponential backoff. */
+const BASE_DELAY_MS = 500;
 
 /**
  * Anthropic Messages API provider.
@@ -22,28 +27,120 @@ export class AnthropicProvider implements LLMProvider {
 
   constructor(config: LLMProviderConfig) {
     this.config = config;
-    this.client = new Anthropic({ apiKey: config.apiKey });
+    // maxRetries: 0 — our withRetry() wrapper owns all retry logic
+    this.client = new Anthropic({ apiKey: config.apiKey, maxRetries: 0 });
   }
 
   async complete(request: LLMRequest): Promise<LLMResponse> {
-    // TODO: Implement full Anthropic Messages API call with tool normalisation.
-    // Steps:
-    // 1. Convert request.messages to Anthropic MessageParam format
-    // 2. Convert request.tools to Anthropic Tool format (inputSchema → input_schema)
-    // 3. Call this.client.messages.create()
-    // 4. Normalise response:
-    //    - Extract text from content blocks where type === "text"
-    //    - Extract tool calls from content blocks where type === "tool_use"
-    //    - Map stop_reason "tool_use" → "tool_use", "end_turn" → "end_turn", "max_tokens" → "max_tokens"
-    // 5. Return LLMResponse
-    void request;
-    throw new Error('AnthropicProvider.complete not implemented');
+    const messages = AnthropicProvider.convertMessages(request.messages);
+
+    const tools: Anthropic.Tool[] | undefined =
+      request.tools && request.tools.length > 0
+        ? request.tools.map((t) => ({
+            name: t.name,
+            description: t.description,
+            input_schema: t.inputSchema as Anthropic.Tool.InputSchema,
+          }))
+        : undefined;
+
+    const params: Anthropic.MessageCreateParamsNonStreaming = {
+      model: this.config.model,
+      max_tokens: request.maxTokens ?? this.config.maxTokens ?? 4096,
+      temperature: request.temperature ?? this.config.temperature ?? 0.8,
+      messages,
+      ...(request.systemPrompt ? { system: request.systemPrompt } : {}),
+      ...(tools ? { tools } : {}),
+    };
+
+    const response = await AnthropicProvider.withRetry(() =>
+      this.client.messages.create(params)
+    );
+
+    const text = response.content
+      .filter((b): b is Anthropic.TextBlock => b.type === 'text')
+      .map((b) => b.text)
+      .join('');
+
+    const toolCalls = AnthropicProvider.extractToolCalls(response.content);
+
+    return {
+      content: text,
+      toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
+      stopReason: AnthropicProvider.normaliseStopReason(response.stop_reason),
+      usage: {
+        inputTokens: response.usage.input_tokens,
+        outputTokens: response.usage.output_tokens,
+      },
+    };
   }
 
   async embed(texts: string[]): Promise<number[][]> {
-    // TODO: Implement embedding if/when Anthropic exposes an embedding endpoint.
+    // Anthropic does not expose a public embedding endpoint — stub remains.
     void texts;
     throw new Error('AnthropicProvider.embed not implemented');
+  }
+
+  // --------------------------------------------------------------------------
+  // Private helpers
+  // --------------------------------------------------------------------------
+
+  /**
+   * Converts our internal LLMMessage[] to Anthropic MessageParam[].
+   *
+   * 'system' role messages are handled by the top-level `system` field on the
+   * request, so any system-role messages in history are converted to user messages
+   * wrapped in a clear label (this handles coordinator-injected system notices).
+   *
+   * ContentBlock arrays (tool_result) are converted to Anthropic ToolResultBlockParam
+   * inside a user message, matching the required injection shape.
+   */
+  private static convertMessages(
+    messages: LLMMessage[]
+  ): Anthropic.MessageParam[] {
+    const result: Anthropic.MessageParam[] = [];
+
+    for (const msg of messages) {
+      if (typeof msg.content === 'string') {
+        if (msg.role === 'system') {
+          // Inline system notices injected by the coordinator (e.g. tool limit reached)
+          result.push({ role: 'user', content: msg.content });
+        } else {
+          result.push({
+            role: msg.role as 'user' | 'assistant',
+            content: msg.content,
+          });
+        }
+      } else {
+        // ContentBlock[] — used for tool_result injection
+        const anthropicContent: Anthropic.ContentBlockParam[] = [];
+
+        for (const block of msg.content) {
+          if (block.type === 'text') {
+            anthropicContent.push({ type: 'text', text: block.content });
+          } else if (block.type === 'tool_use') {
+            anthropicContent.push({
+              type: 'tool_use',
+              id: block.id,
+              name: block.name,
+              input: block.input as Record<string, unknown>,
+            });
+          } else if (block.type === 'tool_result') {
+            anthropicContent.push({
+              type: 'tool_result',
+              tool_use_id: block.toolUseId,
+              content: block.content,
+            });
+          }
+        }
+
+        result.push({
+          role: msg.role === 'assistant' ? 'assistant' : 'user',
+          content: anthropicContent,
+        });
+      }
+    }
+
+    return result;
   }
 
   /**
@@ -75,5 +172,38 @@ export class AnthropicProvider implements LLMProvider {
         name: block.name,
         input: block.input,
       }));
+  }
+
+  /**
+   * Executes fn with exponential backoff retry on 429 / 5xx.
+   * Respects Retry-After header when present.
+   */
+  private static async withRetry<T>(fn: () => Promise<T>): Promise<T> {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+      try {
+        return await fn();
+      } catch (err) {
+        lastError = err;
+        const status = (err as { status?: number }).status;
+        if (status === undefined || (status < 429 && status !== 408)) {
+          // Non-retryable (e.g. 400 bad request)
+          throw err;
+        }
+        if (attempt === MAX_RETRIES - 1) break;
+
+        let delayMs = BASE_DELAY_MS * Math.pow(2, attempt);
+        // Respect Retry-After header (seconds → ms)
+        const retryAfter = (err as { headers?: Record<string, string> }).headers?.['retry-after'];
+        if (retryAfter) {
+          const parsed = parseInt(retryAfter, 10);
+          if (!isNaN(parsed)) delayMs = parsed * 1000;
+        }
+        // Jitter: ±20%
+        delayMs = delayMs * (0.8 + Math.random() * 0.4);
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
+    throw lastError;
   }
 }

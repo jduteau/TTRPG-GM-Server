@@ -1,3 +1,4 @@
+import Database from 'better-sqlite3';
 import { NpcMemoryRecord } from '../../types';
 
 export interface NpcMemoryRepository {
@@ -7,26 +8,89 @@ export interface NpcMemoryRepository {
   markAllIncorporated(sessionId: string): void;
 }
 
-// TODO: Implement using better-sqlite3 via getDb(campaignId)
+interface NpcMemoryRow {
+  id: string;
+  campaign_id: string;
+  session_id: string;
+  npc_id: string;
+  npc_name: string;
+  memory: string;
+  importance: 'minor' | 'major';
+  incorporated: number; // 0 | 1 in SQLite
+  created_at: string;
+}
 
+function rowToNpcMemoryRecord(row: NpcMemoryRow): NpcMemoryRecord {
+  return {
+    id: row.id,
+    campaignId: row.campaign_id,
+    sessionId: row.session_id,
+    npcId: row.npc_id,
+    npcName: row.npc_name,
+    memory: row.memory,
+    importance: row.importance,
+    incorporated: row.incorporated === 1,
+    createdAt: row.created_at,
+  };
+}
+
+/**
+ * SQLite-backed NPC memory repository.
+ * Pass the campaign-scoped DB (getDb(campaignId)) in production,
+ * or a Database(':memory:') instance in tests.
+ */
 export class SqliteNpcMemoryRepository implements NpcMemoryRepository {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  append(_memory: NpcMemoryRecord): void {
-    throw new Error('Not implemented');
+  private readonly db: Database.Database;
+
+  constructor(db: Database.Database) {
+    this.db = db;
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  getForSession(_npcId: string, _sessionId: string): NpcMemoryRecord[] {
-    throw new Error('Not implemented');
+  append(memory: NpcMemoryRecord): void {
+    this.db
+      .prepare(
+        `INSERT INTO npc_memories
+           (id, campaign_id, session_id, npc_id, npc_name, memory, importance, incorporated, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        memory.id,
+        memory.campaignId,
+        memory.sessionId,
+        memory.npcId,
+        memory.npcName,
+        memory.memory,
+        memory.importance,
+        memory.incorporated ? 1 : 0,
+        memory.createdAt,
+      );
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  getUnincorporatedForSession(_sessionId: string): NpcMemoryRecord[] {
-    throw new Error('Not implemented');
+  getForSession(npcId: string, sessionId: string): NpcMemoryRecord[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM npc_memories
+         WHERE npc_id = ? AND session_id = ?
+         ORDER BY created_at`,
+      )
+      .all(npcId, sessionId) as NpcMemoryRow[];
+    return rows.map(rowToNpcMemoryRecord);
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  markAllIncorporated(_sessionId: string): void {
-    throw new Error('Not implemented');
+  getUnincorporatedForSession(sessionId: string): NpcMemoryRecord[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM npc_memories
+         WHERE session_id = ? AND incorporated = 0
+         ORDER BY created_at`,
+      )
+      .all(sessionId) as NpcMemoryRow[];
+    return rows.map(rowToNpcMemoryRecord);
+  }
+
+  markAllIncorporated(sessionId: string): void {
+    this.db
+      .prepare(`UPDATE npc_memories SET incorporated = 1 WHERE session_id = ?`)
+      .run(sessionId);
   }
 }

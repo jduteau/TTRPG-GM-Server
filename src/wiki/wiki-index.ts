@@ -90,7 +90,7 @@ export class WikiIndex {
     const depth = Math.min(input.linkDepth ?? 1, 2);
     const maxPages = input.maxPages ?? 5;
 
-    const matches = filterPages(input, this.pageMap);
+    const matches = filterPages(input, this.pageMap, npcAllowedPaths);
     const pages = resolveLinks(matches, this.pageMap, depth, maxPages, npcAllowedPaths);
 
     return {
@@ -106,22 +106,191 @@ export class WikiIndex {
    * Spec §6.0.
    */
   sessionBriefing(input: SessionBriefingInput): SessionBriefing {
-    // TODO: Implement full retrieval sequence:
-    // 1. Load state page (input.statePagePath)
-    // 2. For each PC linked from state page: load PC page, extract pcStatFields
-    // 3. For each active thread linked from state page: load conspiracy/quest page
-    // 4. Load last session page linked from state page
-    // 5. Load current location page; collect linked NPCs as suggestedPrewarms
-    // 6. Handle all failure modes from spec §6.0 table (never throw)
-    void input;
+    const allRawPages: WikiPage[] = [];
+
+    // ── 1. Load state page ──────────────────────────────────────────────────
+    const stateKey = input.statePagePath.toLowerCase().trim();
+    // Try by path too — pageMap keys are title-based, so also try path lookup
+    let statePage: IndexedPage | null = null;
+    for (const page of this.pageMap.values()) {
+      if (
+        page.path.toLowerCase() === stateKey ||
+        page.path.toLowerCase() === `${stateKey}.md` ||
+        page.title.toLowerCase() === stateKey
+      ) {
+        statePage = page;
+        break;
+      }
+    }
+    // Also try direct title key
+    if (!statePage) {
+      const titleKey = stateKey.split('/').pop() ?? stateKey;
+      statePage = this.pageMap.get(titleKey) ?? null;
+    }
+
+    if (!statePage) {
+      console.error(
+        `[WikiIndex] sessionBriefing: state page not found at "${input.statePagePath}"`,
+      );
+      return {
+        currentLocation: null,
+        situation: `[Warning: state page not found at ${input.statePagePath} — operator must create it]`,
+        activeThreads: [],
+        lastSessionPage: null,
+        partyMembers: [],
+        suggestedPrewarms: [],
+        rawPages: [],
+      };
+    }
+
+    const stateWikiPage = this.toWikiPageResolved(statePage);
+    allRawPages.push(stateWikiPage);
+
+    // ── Collect links on state page ─────────────────────────────────────────
+    // Links in outboundLinks are normalised lowercase titles
+    const stateLinks = statePage.outboundLinks;
+
+    // ── 2. PC pages ─────────────────────────────────────────────────────────
+    const partyMembers: import('../types').PcSnapshot[] = [];
+    for (const linkTitle of stateLinks) {
+      const linked = this.pageMap.get(linkTitle);
+      if (!linked || linked.entityType !== 'pc') continue;
+
+      if (linked) {
+        const fields: Record<string, unknown> = {};
+        for (const [, frontmatterKey] of Object.entries(input.pcStatFields)) {
+          fields[frontmatterKey] = linked.frontmatter[frontmatterKey] ?? null;
+        }
+        partyMembers.push({
+          name: linked.title,
+          wikiPath: linked.path,
+          fields,
+        });
+        allRawPages.push(this.toWikiPageResolved(linked));
+      } else {
+        console.warn(
+          `[WikiIndex] sessionBriefing: PC page not found for link "${linkTitle}"`,
+        );
+        partyMembers.push({
+          name: linkTitle,
+          wikiPath: linkTitle,
+          fields: {},
+        });
+      }
+    }
+
+    // ── 3. Active thread pages ───────────────────────────────────────────────
+    const activeThreads: WikiPage[] = [];
+    for (const linkTitle of stateLinks) {
+      const linked = this.pageMap.get(linkTitle);
+      if (!linked) continue;
+      // Threads are conspiracy or quest pages (domain: conspiracy or pageType: project/knowledge)
+      if (
+        linked.domain === 'conspiracy' ||
+        linked.pageType === 'project' ||
+        (linked.pageType === 'knowledge' && linked.domain !== 'state')
+      ) {
+        const wp = this.toWikiPageResolved(linked);
+        activeThreads.push(wp);
+        allRawPages.push(wp);
+      }
+    }
+
+    // ── 4. Last session page ─────────────────────────────────────────────────
+    let lastSessionPage: WikiPage | null = null;
+    for (const linkTitle of stateLinks) {
+      const linked = this.pageMap.get(linkTitle);
+      if (!linked) continue;
+      if (linked.namespace?.toLowerCase().includes('session')) {
+        lastSessionPage = this.toWikiPageResolved(linked);
+        allRawPages.push(lastSessionPage);
+        break;
+      }
+    }
+
+    // ── 5. Current location + suggestedPrewarms ──────────────────────────────
+    let currentLocation: WikiPage | null = null;
+    const suggestedPrewarms: string[] = [];
+
+    // Location field from state page frontmatter
+    const locationLink =
+      typeof statePage.frontmatter['location'] === 'string'
+        ? statePage.frontmatter['location']
+        : null;
+
+    const locationKey = locationLink?.toLowerCase().trim() ?? null;
+    const locationPage = locationKey ? (this.pageMap.get(locationKey) ?? null) : null;
+
+    if (locationPage) {
+      currentLocation = this.toWikiPageResolved(locationPage);
+      allRawPages.push(currentLocation);
+      // Collect NPC names from location's outbound links
+      for (const ll of locationPage.outboundLinks) {
+        const linked = this.pageMap.get(ll);
+        if (linked?.entityType === 'npc') {
+          suggestedPrewarms.push(linked.title);
+        }
+      }
+    } else {
+      // Try to find location from state page outbound links
+      for (const linkTitle of stateLinks) {
+        const linked = this.pageMap.get(linkTitle);
+        if (linked?.entityType === 'location') {
+          currentLocation = this.toWikiPageResolved(linked);
+          allRawPages.push(currentLocation);
+          for (const ll of linked.outboundLinks) {
+            const npc = this.pageMap.get(ll);
+            if (npc?.entityType === 'npc') {
+              suggestedPrewarms.push(npc.title);
+            }
+          }
+          break;
+        }
+      }
+      if (!currentLocation && locationLink) {
+        console.warn(
+          `[WikiIndex] sessionBriefing: location page not found for "${locationLink}"`,
+        );
+        // Return stub WikiPage with just the title
+        currentLocation = {
+          title: locationLink,
+          path: locationLink,
+          frontmatter: {},
+          content: '',
+          gmOnly: false,
+          linkedPages: [],
+          lastModified: new Date().toISOString(),
+        };
+      }
+    }
+
+    // Extract situation from state page frontmatter or first non-empty body line
+    const situation =
+      typeof statePage.frontmatter['situation'] === 'string'
+        ? statePage.frontmatter['situation']
+        : (statePage.body.split('\n').find((l) => l.trim().length > 0) ?? '');
+
     return {
-      currentLocation: null,
-      situation: '',
-      activeThreads: [],
-      lastSessionPage: null,
-      partyMembers: [],
-      suggestedPrewarms: [],
-      rawPages: [],
+      currentLocation,
+      situation,
+      activeThreads,
+      lastSessionPage,
+      partyMembers,
+      suggestedPrewarms,
+      rawPages: allRawPages,
+    };
+  }
+
+  /** Converts an IndexedPage to WikiPage, resolving linked pages as empty arrays. */
+  private toWikiPageResolved(page: IndexedPage): WikiPage {
+    return {
+      title: page.title,
+      path: page.path,
+      frontmatter: page.frontmatter,
+      content: page.body,
+      gmOnly: page.gmOnly,
+      linkedPages: [],
+      lastModified: new Date(page.lastModified).toISOString(),
     };
   }
 
