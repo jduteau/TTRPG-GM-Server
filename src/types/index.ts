@@ -87,7 +87,6 @@ export interface CampaignConfig {
   statePagePath: string;
   statePageTemplate: string;
   pcStatFields: PcStatFieldMapping;
-  gameSystem: string;
   setting: string;
   sessionInstructions?: string;
   rulesInstructions?: string;

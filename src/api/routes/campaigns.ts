@@ -16,6 +16,16 @@ import { createHttpError } from '../middleware/error-handler';
  */
 export const campaignsRouter = Router();
 
+/**
+ * Resolves the rules directory for a campaign.
+ * Rules always live at data/rules/{slugified-rulesSystem}/
+ * e.g. rulesSystem "OSRIC v3" → data/rules/osric-v3/
+ */
+function resolveRulesDir(campaign: Campaign): string {
+  const slug = campaign.rulesSystem.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+  return path.join(process.cwd(), 'data', 'rules', slug);
+}
+
 const CreateCampaignSchema = z.object({
   name: z.string().min(1),
   setting: z.string().optional(),
@@ -47,7 +57,6 @@ campaignsRouter.post('/', (req: Request<Record<string, never>>, res: Response, n
       statePagePath: body.statePagePath,
       statePageTemplate: body.statePageTemplate,
       pcStatFields: body.pcStatFields,
-      gameSystem: body.rulesSystem,
       setting: body.setting ?? '',
       sessionInstructions: body.sessionInstructions,
       rulesInstructions: body.rulesInstructions,
@@ -150,7 +159,7 @@ campaignsRouter.delete('/:id', (req: Request<{ id: string }>, res: Response, nex
 });
 
 // POST /campaigns/:id/rules/reload
-// Rescans data/campaigns/{campaignId}/rules/.
+// Rescans the resolved rules directory for this campaign.
 // Returns { activeSessionWarning: true } if a session is currently active.
 campaignsRouter.post(
   '/:id/rules/reload',
@@ -180,14 +189,14 @@ campaignsRouter.post(
 );
 
 // GET /campaigns/:id/rules
-// Lists .md files in data/campaigns/{campaignId}/rules/
+// Lists .md files in the resolved rules directory for this campaign.
 campaignsRouter.get('/:id/rules', (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
   try {
     const id = req.params.id;
     const campaign = campaignRepo.getById(id);
     if (!campaign) return next(createHttpError(404, 'Campaign not found', 'CAMPAIGN_NOT_FOUND'));
 
-    const rulesDir = path.join(process.cwd(), 'data', 'campaigns', id, 'rules');
+    const rulesDir = resolveRulesDir(campaign);
     let files: string[] = [];
     if (fs.existsSync(rulesDir)) {
       files = fs

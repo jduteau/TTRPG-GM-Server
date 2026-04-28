@@ -264,6 +264,18 @@ export class SessionCoordinator {
     };
   }
 
+  // ── Rules Directory Resolution ───────────────────────────────────────────
+
+  /**
+   * Resolves the rules directory for a campaign.
+   * Rules always live at data/rules/{slugified-rulesSystem}/
+   * e.g. rulesSystem "OSRIC v3" → data/rules/osric-v3/
+   */
+  private resolveRulesDir(campaign: import('../types').Campaign): string {
+    const slug = campaign.rulesSystem.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+    return path.join(process.cwd(), 'data', 'rules', slug);
+}
+
   // ── Tool Handlers ────────────────────────────────────────────────────────
 
   private async handleRollDice(
@@ -947,10 +959,10 @@ export class SessionCoordinator {
     const worldContext = this.buildWorldContext(briefing, campaign.configJson);
 
     // Create rules agent
-    const rulesDir = path.join(process.cwd(), 'data', 'campaigns', campaignId, 'rules');
+    const rulesDir = this.resolveRulesDir(campaign);
     const rulesProvider = this.createProvider(this.config.llm.agents.rules);
     const rulesAgent = new RulesAgent(rulesProvider, rulesDir, {
-      gameSystem: campaign.configJson.gameSystem,
+      gameSystem: campaign.rulesSystem,
       rulesInstructions: campaign.configJson.rulesInstructions,
       rulesContextLimit: this.config.session.rulesContextLimit,
     });
@@ -959,7 +971,7 @@ export class SessionCoordinator {
     // Create GM agent
     const gmProvider = this.createProvider();
     const gmAgent = new GmAgent(gmProvider, {
-      gameSystem: campaign.configJson.gameSystem,
+      gameSystem: campaign.rulesSystem,
       rulesSummary,
       worldContext,
       sessionInstructions: instructions ?? campaign.configJson.sessionInstructions,
@@ -1042,10 +1054,10 @@ export class SessionCoordinator {
     const worldContext = this.buildWorldContext(briefing, campaign.configJson);
 
     // Recreate rules agent
-    const rulesDir = path.join(process.cwd(), 'data', 'campaigns', state.campaignId, 'rules');
+    const rulesDir = this.resolveRulesDir(campaign);
     const rulesProvider = this.createProvider(this.config.llm.agents.rules);
     const rulesAgent = new RulesAgent(rulesProvider, rulesDir, {
-      gameSystem: campaign.configJson.gameSystem,
+      gameSystem: campaign.rulesSystem,
       rulesInstructions: campaign.configJson.rulesInstructions,
       rulesContextLimit: this.config.session.rulesContextLimit,
     });
@@ -1054,7 +1066,7 @@ export class SessionCoordinator {
     // Recreate GM agent with restored history
     const gmProvider = this.createProvider();
     const gmAgent = new GmAgent(gmProvider, {
-      gameSystem: campaign.configJson.gameSystem,
+      gameSystem: campaign.rulesSystem,
       rulesSummary,
       worldContext,
       sessionInstructions: campaign.configJson.sessionInstructions,
