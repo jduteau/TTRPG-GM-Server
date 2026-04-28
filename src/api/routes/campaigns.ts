@@ -1,5 +1,13 @@
-import { Router } from 'express';
+import * as crypto from 'crypto';
+import * as fs from 'fs';
+import * as path from 'path';
+
+import { NextFunction, Request, Response, Router } from 'express';
 import { z } from 'zod';
+
+import { Campaign, CampaignConfig } from '../../types';
+import { campaignRepo, sessionRepo } from '../container';
+import { createHttpError } from '../middleware/error-handler';
 
 /**
  * Campaign routes.
@@ -28,52 +36,167 @@ const CreateCampaignSchema = z.object({
   rulesInstructions: z.string().optional(),
 });
 
+const PatchCampaignSchema = CreateCampaignSchema.partial();
+
 // POST /campaigns
-campaignsRouter.post('/', (_req, res) => {
-  // TODO: Validate body with CreateCampaignSchema, create campaign record, return 201
-  void CreateCampaignSchema;
-  res.status(501).json({ error: 'Not implemented', code: 'NOT_IMPLEMENTED' });
+campaignsRouter.post('/', (req: Request<Record<string, never>>, res: Response, next: NextFunction) => {
+  try {
+    const body = CreateCampaignSchema.parse(req.body);
+    const configJson: CampaignConfig = {
+      vaultPath: body.vaultPath,
+      statePagePath: body.statePagePath,
+      statePageTemplate: body.statePageTemplate,
+      pcStatFields: body.pcStatFields,
+      gameSystem: body.rulesSystem,
+      setting: body.setting ?? '',
+      sessionInstructions: body.sessionInstructions,
+      rulesInstructions: body.rulesInstructions,
+    };
+    const campaign: Campaign = {
+      id: crypto.randomUUID(),
+      name: body.name,
+      setting: body.setting ?? null,
+      rulesSystem: body.rulesSystem,
+      createdAt: new Date().toISOString(),
+      configJson,
+    };
+    campaignRepo.create(campaign);
+    res.status(201).json(campaign);
+  } catch (err) {
+    next(err);
+  }
 });
 
 // GET /campaigns
-campaignsRouter.get('/', (_req, res) => {
-  // TODO: Return list of all campaigns
-  res.status(501).json({ error: 'Not implemented', code: 'NOT_IMPLEMENTED' });
+campaignsRouter.get('/', (_req: Request<Record<string, never>>, res: Response, next: NextFunction) => {
+  try {
+    res.json(campaignRepo.list());
+  } catch (err) {
+    next(err);
+  }
 });
 
 // GET /campaigns/:id
-campaignsRouter.get('/:id', (req, res) => {
-  // TODO: Return campaign by id or 404
-  void req.params['id'];
-  res.status(501).json({ error: 'Not implemented', code: 'NOT_IMPLEMENTED' });
+campaignsRouter.get('/:id', (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+  try {
+    const campaign = campaignRepo.getById(req.params.id);
+    if (!campaign) return next(createHttpError(404, 'Campaign not found', 'CAMPAIGN_NOT_FOUND'));
+    res.json(campaign);
+  } catch (err) {
+    next(err);
+  }
 });
 
 // PATCH /campaigns/:id
-campaignsRouter.patch('/:id', (req, res) => {
-  // TODO: Partial update of campaign fields
-  void req.params['id'];
-  res.status(501).json({ error: 'Not implemented', code: 'NOT_IMPLEMENTED' });
+campaignsRouter.patch('/:id', (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+  try {
+    const id = req.params.id;
+    const campaign = campaignRepo.getById(id);
+    if (!campaign) return next(createHttpError(404, 'Campaign not found', 'CAMPAIGN_NOT_FOUND'));
+
+    const body = PatchCampaignSchema.parse(req.body);
+
+    // Build partial update for the repo
+    const fields: Parameters<typeof campaignRepo.update>[1] = {};
+    if (body.name !== undefined) fields.name = body.name;
+    if (body.setting !== undefined) fields.setting = body.setting ?? null;
+    if (body.rulesSystem !== undefined) fields.rulesSystem = body.rulesSystem;
+
+    // Rebuild configJson from merged state when config fields are patched
+    const anyConfigChanged =
+      body.vaultPath !== undefined ||
+      body.statePagePath !== undefined ||
+      body.statePageTemplate !== undefined ||
+      body.pcStatFields !== undefined ||
+      body.sessionInstructions !== undefined ||
+      body.rulesInstructions !== undefined;
+
+    if (anyConfigChanged) {
+      fields.configJson = {
+        ...campaign.configJson,
+        ...(body.vaultPath !== undefined ? { vaultPath: body.vaultPath } : {}),
+        ...(body.statePagePath !== undefined ? { statePagePath: body.statePagePath } : {}),
+        ...(body.statePageTemplate !== undefined
+          ? { statePageTemplate: body.statePageTemplate }
+          : {}),
+        ...(body.pcStatFields !== undefined ? { pcStatFields: body.pcStatFields } : {}),
+        ...(body.sessionInstructions !== undefined
+          ? { sessionInstructions: body.sessionInstructions }
+          : {}),
+        ...(body.rulesInstructions !== undefined
+          ? { rulesInstructions: body.rulesInstructions }
+          : {}),
+      };
+    }
+
+    campaignRepo.update(id, fields);
+    res.json(campaignRepo.getById(id));
+  } catch (err) {
+    next(err);
+  }
 });
 
 // DELETE /campaigns/:id
-campaignsRouter.delete('/:id', (req, res) => {
-  // TODO: Delete campaign and its database file; 204 on success
-  void req.params['id'];
-  res.status(501).json({ error: 'Not implemented', code: 'NOT_IMPLEMENTED' });
+campaignsRouter.delete('/:id', (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+  try {
+    const id = req.params.id;
+    const campaign = campaignRepo.getById(id);
+    if (!campaign) return next(createHttpError(404, 'Campaign not found', 'CAMPAIGN_NOT_FOUND'));
+    campaignRepo.delete(id);
+    res.status(204).send();
+  } catch (err) {
+    next(err);
+  }
 });
 
 // POST /campaigns/:id/rules/reload
-// Rescans data/campaigns/{campaignId}/rules/ and reloads Rules Agent.
+// Rescans data/campaigns/{campaignId}/rules/.
 // Returns { activeSessionWarning: true } if a session is currently active.
-campaignsRouter.post('/:id/rules/reload', (req, res) => {
-  // TODO: Reload rules files; warn if active session
-  void req.params['id'];
-  res.status(501).json({ error: 'Not implemented', code: 'NOT_IMPLEMENTED' });
-});
+campaignsRouter.post(
+  '/:id/rules/reload',
+  (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id;
+      const campaign = campaignRepo.getById(id);
+      if (!campaign) return next(createHttpError(404, 'Campaign not found', 'CAMPAIGN_NOT_FOUND'));
+
+      // Check if there is an active session in the DB for this campaign
+      const latest = sessionRepo.getLatestForCampaign(id);
+      const activeSessionWarning = latest?.status === 'active' ? true : undefined;
+
+      if (activeSessionWarning) {
+        console.warn(
+          `[rules/reload] Campaign ${id} has an active session — rule changes take effect on next session start.`,
+        );
+      }
+
+      const result: { ok: boolean; activeSessionWarning?: true } = { ok: true };
+      if (activeSessionWarning) result.activeSessionWarning = true;
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 // GET /campaigns/:id/rules
 // Lists .md files in data/campaigns/{campaignId}/rules/
-campaignsRouter.get('/:id/rules', (req, res) => {
-  void req.params['id'];
-  res.status(501).json({ error: 'Not implemented', code: 'NOT_IMPLEMENTED' });
+campaignsRouter.get('/:id/rules', (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+  try {
+    const id = req.params.id;
+    const campaign = campaignRepo.getById(id);
+    if (!campaign) return next(createHttpError(404, 'Campaign not found', 'CAMPAIGN_NOT_FOUND'));
+
+    const rulesDir = path.join(process.cwd(), 'data', 'campaigns', id, 'rules');
+    let files: string[] = [];
+    if (fs.existsSync(rulesDir)) {
+      files = fs
+        .readdirSync(rulesDir)
+        .filter((f) => f.endsWith('.md'))
+        .sort();
+    }
+    res.json({ files });
+  } catch (err) {
+    next(err);
+  }
 });

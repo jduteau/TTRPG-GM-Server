@@ -1,5 +1,10 @@
-import { Router } from 'express';
+import { NextFunction, Request, Response, Router } from 'express';
 import { z } from 'zod';
+
+import { coordinator, sessionRepo } from '../container';
+import { createHttpError } from '../middleware/error-handler';
+import { getDb } from '../../persistence/database';
+import { DiceRollRecord, TurnRecord } from '../../types';
 
 /**
  * Session routes.
@@ -18,67 +23,165 @@ const SubmitTurnSchema = z.object({
 });
 
 // POST /sessions
-// Starts a new session for a campaign.
-sessionsRouter.post('/', (_req, res) => {
-  // TODO: Validate StartSessionSchema, call coordinator.startSession(), return 201 + SessionStartResult
-  void StartSessionSchema;
-  res.status(501).json({ error: 'Not implemented', code: 'NOT_IMPLEMENTED' });
+sessionsRouter.post('/', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const body = StartSessionSchema.parse(req.body);
+    const result = await coordinator.startSession(body.campaignId, body.sessionInstructions);
+    res.status(201).json(result);
+  } catch (err) {
+    next(err);
+  }
 });
 
 // GET /sessions/:id
-sessionsRouter.get('/:id', (req, res) => {
-  void req.params['id'];
-  res.status(501).json({ error: 'Not implemented', code: 'NOT_IMPLEMENTED' });
+sessionsRouter.get('/:id', (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+  try {
+    const session = sessionRepo.getById(req.params.id);
+    if (!session) return next(createHttpError(404, 'Session not found', 'SESSION_NOT_FOUND'));
+    res.json(session);
+  } catch (err) {
+    next(err);
+  }
 });
 
 // GET /sessions/:id/transcript
-// Returns all turns for the session.
-sessionsRouter.get('/:id/transcript', (req, res) => {
-  void req.params['id'];
-  res.status(501).json({ error: 'Not implemented', code: 'NOT_IMPLEMENTED' });
+sessionsRouter.get('/:id/transcript', (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+  try {
+    const id = req.params.id;
+    const session = sessionRepo.getById(id);
+    if (!session) return next(createHttpError(404, 'Session not found', 'SESSION_NOT_FOUND'));
+
+    const db = getDb('__global__');
+    const rows = db
+      .prepare(
+        `SELECT id, session_id, turn_number, player_input, gm_output, created_at
+         FROM turns WHERE session_id = ? ORDER BY turn_number`,
+      )
+      .all(id) as Array<{
+      id: string;
+      session_id: string;
+      turn_number: number;
+      player_input: string | null;
+      gm_output: string;
+      created_at: string;
+    }>;
+
+    const transcript: TurnRecord[] = rows.map((r) => ({
+      id: r.id,
+      sessionId: r.session_id,
+      turnNumber: r.turn_number,
+      playerInput: r.player_input,
+      gmOutput: r.gm_output,
+      createdAt: r.created_at,
+    }));
+    res.json(transcript);
+  } catch (err) {
+    next(err);
+  }
 });
 
 // POST /sessions/:id/resume
-sessionsRouter.post('/:id/resume', (req, res) => {
-  // TODO: Call coordinator.resumeSession(id)
-  void req.params['id'];
-  res.status(501).json({ error: 'Not implemented', code: 'NOT_IMPLEMENTED' });
+sessionsRouter.post('/:id/resume', async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+  try {
+    const id = req.params.id;
+    const result = await coordinator.resumeSession(id);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
 });
 
 // POST /sessions/:id/turns
-// Submits a player turn and returns the GM's narrative response.
-sessionsRouter.post('/:id/turns', (req, res) => {
-  // TODO: Validate SubmitTurnSchema, call coordinator.submitTurn(id, input)
-  void req.params['id'];
-  void SubmitTurnSchema;
-  res.status(501).json({ error: 'Not implemented', code: 'NOT_IMPLEMENTED' });
+sessionsRouter.post('/:id/turns', async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+  try {
+    const id = req.params.id;
+    const body = SubmitTurnSchema.parse(req.body);
+    const result = await coordinator.submitTurn(id, body.input);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
 });
 
 // POST /sessions/:id/end
-sessionsRouter.post('/:id/end', (req, res) => {
-  // TODO: Call coordinator.endSession(id), return SessionEndResult
-  void req.params['id'];
-  res.status(501).json({ error: 'Not implemented', code: 'NOT_IMPLEMENTED' });
+sessionsRouter.post('/:id/end', async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+  try {
+    const id = req.params.id;
+    const result = await coordinator.endSession(id);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
 });
 
-// GET /sessions/:id/recap
-// Returns the session recap Markdown document.
-sessionsRouter.get('/:id/recap', (req, res) => {
-  void req.params['id'];
-  // TODO: Return recap_markdown as text/markdown
-  res.status(501).json({ error: 'Not implemented', code: 'NOT_IMPLEMENTED' });
+// GET /sessions/:id/recap  — text/markdown
+sessionsRouter.get('/:id/recap', (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+  try {
+    const session = sessionRepo.getById(req.params.id);
+    if (!session) return next(createHttpError(404, 'Session not found', 'SESSION_NOT_FOUND'));
+    if (!session.recapMarkdown) {
+      return next(createHttpError(404, 'Recap not yet generated', 'RECAP_NOT_FOUND'));
+    }
+    res.type('text/markdown').send(session.recapMarkdown);
+  } catch (err) {
+    next(err);
+  }
 });
 
 // GET /sessions/:id/writeup
-// Returns the raw SessionWriteup JSON.
-sessionsRouter.get('/:id/writeup', (req, res) => {
-  void req.params['id'];
-  res.status(501).json({ error: 'Not implemented', code: 'NOT_IMPLEMENTED' });
+sessionsRouter.get('/:id/writeup', (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+  try {
+    const session = sessionRepo.getById(req.params.id);
+    if (!session) return next(createHttpError(404, 'Session not found', 'SESSION_NOT_FOUND'));
+    if (!session.writeupJson) {
+      return next(createHttpError(404, 'Writeup not yet generated', 'WRITEUP_NOT_FOUND'));
+    }
+    res.json(JSON.parse(session.writeupJson));
+  } catch (err) {
+    next(err);
+  }
 });
 
 // GET /sessions/:id/rolls
-// Returns dice rolls for the session.
-sessionsRouter.get('/:id/rolls', (req, res) => {
-  void req.params['id'];
-  res.status(501).json({ error: 'Not implemented', code: 'NOT_IMPLEMENTED' });
+sessionsRouter.get('/:id/rolls', (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+  try {
+    const id = req.params.id;
+    const session = sessionRepo.getById(id);
+    if (!session) return next(createHttpError(404, 'Session not found', 'SESSION_NOT_FOUND'));
+
+    const db = getDb('__global__');
+    const rows = db
+      .prepare(
+        `SELECT id, session_id, agent_id, expression, rolls_json, modifier, total, reason, secret, created_at
+         FROM dice_rolls WHERE session_id = ? ORDER BY created_at`,
+      )
+      .all(id) as Array<{
+      id: string;
+      session_id: string;
+      agent_id: string;
+      expression: string;
+      rolls_json: string;
+      modifier: number;
+      total: number;
+      reason: string | null;
+      secret: number;
+      created_at: string;
+    }>;
+
+    const rolls: DiceRollRecord[] = rows.map((r) => ({
+      id: r.id,
+      sessionId: r.session_id,
+      agentId: r.agent_id,
+      expression: r.expression,
+      rollsJson: r.rolls_json,
+      modifier: r.modifier,
+      total: r.total,
+      reason: r.reason,
+      secret: Boolean(r.secret),
+      createdAt: r.created_at,
+    }));
+    res.json(rolls);
+  } catch (err) {
+    next(err);
+  }
 });

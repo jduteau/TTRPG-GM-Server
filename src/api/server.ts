@@ -5,6 +5,7 @@ import { campaignsRouter } from './routes/campaigns';
 import { sessionsRouter } from './routes/sessions';
 import { wikiRouter } from './routes/wiki';
 import { HealthResponse } from '../types';
+import { campaignRepo, wikiIndexes } from './container';
 
 const app = express();
 
@@ -13,11 +14,15 @@ app.use(express.json());
 
 // ── Health check (no auth) ────────────────────────────────────────────────────
 app.get('/api/v1/health', (_req, res) => {
-  // TODO: Report active campaign count and wiki stats from coordinator/wikiIndex
+  const allCampaigns = campaignRepo.list();
+  const stats: Record<string, import('../types').WikiIndexStats> = {};
+  for (const [campaignId, index] of wikiIndexes.entries()) {
+    stats[campaignId] = index.getStats();
+  }
   const response: HealthResponse = {
     status: 'ok',
-    campaigns: 0,
-    wikiStats: {},
+    campaigns: allCampaigns.length,
+    wikiStats: stats,
   };
   res.json(response);
 });
@@ -29,8 +34,7 @@ app.use('/api/v1', authMiddleware);
 app.use('/api/v1/campaigns', campaignsRouter);
 app.use('/api/v1/sessions', sessionsRouter);
 
-// Wiki and NPC routes are nested under campaigns
-app.use('/api/v1/campaigns/:id/wiki', wikiRouter);
+// Wiki and NPC routes are nested under campaigns (mergeParams handles :id)
 app.use('/api/v1/campaigns/:id', wikiRouter);
 
 // ── Error handler (must be last) ──────────────────────────────────────────────

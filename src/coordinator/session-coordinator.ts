@@ -82,6 +82,15 @@ export interface SessionCoordinatorDeps {
   npcRepo: NpcRepository;
   npcMemoryRepo: NpcMemoryRepository;
   getDb: (campaignId: string) => Database.Database;
+  /**
+   * Optional provider factory — overrides the default createProvider() behaviour.
+   * Inject a mock factory in tests to avoid real HTTP calls.
+   */
+  providerFactory?: (overrides?: {
+    temperature?: number;
+    maxTokens?: number;
+    model?: string;
+  }) => LLMProvider;
 }
 
 /**
@@ -115,6 +124,11 @@ export class SessionCoordinator {
   private readonly npcRepo: NpcRepository;
   private readonly npcMemoryRepo: NpcMemoryRepository;
   private readonly getDb: (campaignId: string) => Database.Database;
+  private readonly providerFactory?: (overrides?: {
+    temperature?: number;
+    maxTokens?: number;
+    model?: string;
+  }) => LLMProvider;
   private readonly runtimes = new Map<string, SessionRuntime>();
 
   constructor(deps: SessionCoordinatorDeps) {
@@ -125,6 +139,7 @@ export class SessionCoordinator {
     this.npcRepo = deps.npcRepo;
     this.npcMemoryRepo = deps.npcMemoryRepo;
     this.getDb = deps.getDb;
+    this.providerFactory = deps.providerFactory;
   }
 
   // ── LLM Provider Factory ─────────────────────────────────────────────────
@@ -134,6 +149,9 @@ export class SessionCoordinator {
     maxTokens?: number;
     model?: string;
   }): LLMProvider {
+    if (this.providerFactory) {
+      return this.providerFactory(overrides);
+    }
     const cfg = this.config.llm;
     const apiKey = process.env[cfg.apiKeyEnvVar];
     if (!apiKey) {
@@ -1283,7 +1301,7 @@ export class SessionCoordinator {
       diceRolls,
       turns,
       pcState: runtime.pcStateJson,
-      pendingOperatorItems: runtime.pendingOperatorItems,
+      pendingOperatorItems: writeup.pendingOperatorItems,
     });
 
     // Step 4: Mark all memories incorporated
