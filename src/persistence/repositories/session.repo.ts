@@ -34,7 +34,6 @@ interface SessionStateRow {
   campaign_id: string; // joined from sessions
   gm_history_json: string;
   active_npcs_json: string;
-  combat_state_json: string | null;
   scene_description: string | null;
   turn_count: number;
   pc_state_json: string;
@@ -125,13 +124,12 @@ export class SqliteSessionRepository implements SessionRepository {
     this.db
       .prepare(
         `INSERT INTO session_state
-           (session_id, gm_history_json, active_npcs_json, combat_state_json,
+           (session_id, gm_history_json, active_npcs_json,
             scene_description, turn_count, pc_state_json, pending_operator_items_json, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(session_id) DO UPDATE SET
            gm_history_json          = excluded.gm_history_json,
            active_npcs_json         = excluded.active_npcs_json,
-           combat_state_json        = excluded.combat_state_json,
            scene_description        = excluded.scene_description,
            turn_count               = excluded.turn_count,
            pc_state_json            = excluded.pc_state_json,
@@ -142,7 +140,6 @@ export class SqliteSessionRepository implements SessionRepository {
         sessionId,
         JSON.stringify(state.gmHistory),
         JSON.stringify(state.activeNpcs),
-        null,
         state.sceneContext,
         state.turnCount,
         JSON.stringify(state.pcStateJson),

@@ -38,7 +38,6 @@ CREATE TABLE IF NOT EXISTS session_state (
   session_id               TEXT PRIMARY KEY REFERENCES sessions(id),
   gm_history_json          TEXT NOT NULL,
   active_npcs_json         TEXT NOT NULL,    -- map of npcId → NpcAgentState (includes allowedWikiPaths)
-  combat_state_json        TEXT,
   scene_description        TEXT,
   turn_count               INTEGER NOT NULL DEFAULT 0,
   pc_state_json            TEXT NOT NULL DEFAULT '{}',               -- PC frontmatter snapshot from session start
