@@ -72,21 +72,11 @@ export interface LLMProviderConfig {
 // Campaign & Config Types
 // ============================================================================
 
-export interface PcStatFieldMapping {
-  currentHp: string;
-  maxHp: string;
-  armourClass: string;
-  combatStat: string;
-  level: string;
-  xpCurrent?: string;
-  xpNextLevel?: string;
-}
-
 export interface CampaignConfig {
   vaultPath: string;
   statePagePath: string;
   statePageTemplate: string;
-  pcStatFields: PcStatFieldMapping;
+  partyLineTemplate: string;
   setting: string;
   sessionInstructions?: string;
   rulesInstructions?: string;
@@ -164,7 +154,6 @@ export interface PcSnapshot {
 export interface SessionBriefingInput {
   campaignId: string;
   statePagePath: string;
-  pcStatFields: Record<string, string>;
 }
 
 export interface SessionBriefing {
@@ -242,62 +231,13 @@ export interface QueryNpcOutput {
   response: string;
 }
 
-// update_combat
-export type CombatAction =
-  | 'start_combat'
-  | 'end_combat'
-  | 'set_initiative'
-  | 'update_hp'
-  | 'set_condition'
-  | 'clear_condition'
-  | 'next_round';
-
-export interface CombatantInput {
-  id: string;
-  name: string;
-  maxHp: number;
-  currentHp: number;
-  isNpc: boolean;
-  npcAgentId?: string;
+// update_scene_context
+export interface UpdateSceneContextInput {
+  context: string;
 }
 
-export interface UpdateCombatInput {
-  action: CombatAction;
-  combatantId?: string;
-  value?: number | string;
-  combatants?: CombatantInput[];
-}
-
-export interface UpdateCombatOutput {
-  combatState: CombatState;
-}
-
-// ============================================================================
-// Combat State
-// ============================================================================
-
-export interface InitiativeEntry {
-  combatantId: string;
-  name: string;
-  initiative: number;
-  isPlayer: boolean;
-}
-
-export interface Combatant {
-  id: string;
-  name: string;
-  maxHp: number;
-  currentHp: number;
-  conditions: string[];
-  isNpc: boolean;
-  npcAgentId?: string;
-}
-
-export interface CombatState {
-  inCombat: boolean;
-  round: number;
-  initiativeOrder: InitiativeEntry[];
-  combatants: Combatant[];
+export interface UpdateSceneContextOutput {
+  acknowledged: true;
 }
 
 // ============================================================================
@@ -372,8 +312,7 @@ export interface SessionState {
   campaignId: string;
   gmHistory: LLMMessage[];
   activeNpcs: Record<string, NpcAgentState>;
-  combatState: CombatState | null;
-  lastSceneDescription: string;
+  sceneContext: string;
   turnCount: number;
   pcStateJson: Record<string, PcSnapshot>;
   pendingOperatorItems: PendingOperatorItem[];

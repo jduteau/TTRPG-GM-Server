@@ -23,6 +23,8 @@ export interface RecapInput {
   turns: TurnRecord[];
   pcState: Record<string, PcSnapshot>;
   pendingOperatorItems: PendingOperatorItem[];
+  partyLineTemplate: string;
+  statePageTemplate: string;
   statePageBlock?: string;
   config?: {
     includeSummary?: boolean;
@@ -69,6 +71,9 @@ export function generateRecap(input: RecapInput): string {
   const cfg = input.config ?? {};
   const sections: string[] = [];
 
+  // Build state page block from template + pcState if not pre-built
+  const statePageBlock = input.statePageBlock ?? buildStatePageContent(input);
+
   sections.push(buildHeader(input));
   if (cfg.includeSummary !== false) sections.push(buildSummary(input.writeup.summary));
   if (cfg.includeNarrative !== false) sections.push(buildNarrative(input.writeup.narrative));
@@ -85,8 +90,8 @@ export function generateRecap(input: RecapInput): string {
     sections.push(buildOpenThreads(input.writeup.openThreads));
   if (cfg.includeOperatorItems !== false && input.pendingOperatorItems.length > 0)
     sections.push(buildOperatorItems(input.pendingOperatorItems));
-  if (cfg.includeStatePageBlock !== false && input.statePageBlock)
-    sections.push(buildStatePageBlock(input.statePageBlock));
+  if (cfg.includeStatePageBlock !== false && statePageBlock)
+    sections.push(buildStatePageBlock(statePageBlock));
   if (cfg.includeDiceRollSummary !== false)
     sections.push(buildDiceRollSummary(input.diceRolls));
   if (cfg.includeRawTranscript !== false) sections.push(buildTranscript(input.turns));
@@ -270,6 +275,35 @@ function buildOperatorItems(items: PendingOperatorItem[]): string {
   }
 
   return lines.join('\n');
+}
+
+function applyTemplate(template: string, fields: Record<string, unknown>): string {
+  return template.replace(/\{(\w+)\}/g, (_, key: string) => String(fields[key] ?? ''));
+}
+
+function buildStatePageContent(input: RecapInput): string {
+  if (!input.statePageTemplate) return '';
+
+  const partyLines = Object.values(input.pcState)
+    .map((pc) =>
+      applyTemplate(input.partyLineTemplate, { wikiPath: pc.wikiPath, name: pc.name, ...pc.fields }),
+    )
+    .join('\n');
+
+  const { location, situation, openThreads } = input.writeup.partyStateChanges
+    ? { location: input.writeup.partyStateChanges.location, situation: input.writeup.partyStateChanges.situation, openThreads: input.writeup.openThreads }
+    : { location: '', situation: '', openThreads: [] };
+
+  const threads = (openThreads ?? []).map((t) => `- ${t}`).join('\n');
+  const lastSession = `Session ${input.sessionNumber}`;
+
+  return applyTemplate(input.statePageTemplate, {
+    partyLines,
+    location: location ?? '',
+    situation: situation ?? '',
+    threads,
+    lastSession,
+  });
 }
 
 function buildStatePageBlock(block: string): string {

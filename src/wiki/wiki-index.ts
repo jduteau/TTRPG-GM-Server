@@ -157,10 +157,7 @@ export class WikiIndex {
       if (!linked || linked.entityType !== 'pc') continue;
 
       if (linked) {
-        const fields: Record<string, unknown> = {};
-        for (const [, frontmatterKey] of Object.entries(input.pcStatFields)) {
-          fields[frontmatterKey] = linked.frontmatter[frontmatterKey] ?? null;
-        }
+        const fields: Record<string, unknown> = { ...linked.frontmatter };
         partyMembers.push({
           name: linked.title,
           wikiPath: linked.path,

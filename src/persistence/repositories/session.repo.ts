@@ -5,7 +5,6 @@ import {
   SessionWriteup,
   LLMMessage,
   NpcAgentState,
-  CombatState,
   PcSnapshot,
   PendingOperatorItem,
 } from '../../types';
@@ -62,10 +61,7 @@ function rowToSessionState(row: SessionStateRow): SessionState {
     campaignId: row.campaign_id,
     gmHistory: JSON.parse(row.gm_history_json) as LLMMessage[],
     activeNpcs: JSON.parse(row.active_npcs_json) as Record<string, NpcAgentState>,
-    combatState: row.combat_state_json
-      ? (JSON.parse(row.combat_state_json) as CombatState)
-      : null,
-    lastSceneDescription: row.scene_description ?? '',
+    sceneContext: row.scene_description ?? '',
     turnCount: row.turn_count,
     pcStateJson: JSON.parse(row.pc_state_json) as Record<string, PcSnapshot>,
     pendingOperatorItems: JSON.parse(
@@ -146,8 +142,8 @@ export class SqliteSessionRepository implements SessionRepository {
         sessionId,
         JSON.stringify(state.gmHistory),
         JSON.stringify(state.activeNpcs),
-        state.combatState ? JSON.stringify(state.combatState) : null,
-        state.lastSceneDescription,
+        null,
+        state.sceneContext,
         state.turnCount,
         JSON.stringify(state.pcStateJson),
         JSON.stringify(state.pendingOperatorItems),

@@ -170,52 +170,20 @@ const queryNpcTool: LLMTool = {
   },
 };
 
-const updateCombatTool: LLMTool = {
-  name: 'update_combat',
+const updateSceneContextTool: LLMTool = {
+  name: 'update_scene_context',
   description:
-    'Update the combat state tracker. Call whenever combat state changes: combat begins/ends, initiative is set, HP changes, conditions applied/removed, or a new round starts.',
+    'Update the current scene context note. Call this at the end of any turn where the scene state has changed meaningfully — combat begins or progresses, the party moves to a new location, a significant event alters the situation. This keeps session_state current for mid-session resume. Write a compact plain-text note describing the current situation; it replaces the previous note entirely.',
   inputSchema: {
     type: 'object',
     properties: {
-      action: {
-        type: 'string',
-        enum: [
-          'start_combat',
-          'end_combat',
-          'set_initiative',
-          'update_hp',
-          'set_condition',
-          'clear_condition',
-          'next_round',
-        ],
-        description: 'The type of combat state change',
-      },
-      combatantId: {
+      context: {
         type: 'string',
         description:
-          'ID of the affected combatant (required for all actions except start_combat, end_combat, next_round)',
-      },
-      value: {
-        description:
-          'The new value: HP integer for update_hp, condition string for set/clear_condition, initiative integer for set_initiative',
-      },
-      combatants: {
-        type: 'array',
-        description: 'Full combatant list for start_combat only',
-        items: {
-          type: 'object',
-          properties: {
-            id: { type: 'string' },
-            name: { type: 'string' },
-            maxHp: { type: 'integer' },
-            currentHp: { type: 'integer' },
-            isNpc: { type: 'boolean' },
-            npcAgentId: { type: 'string' },
-          },
-        },
+          "Current scene state as a compact plain-text note. Include whatever is relevant for your game system: who is present, rough status of combatants if in combat, current location, any urgent conditions. Max 200 words. Example: 'In combat, round 2. Party in the great hall. Thomas badly wounded, Conrad behind pillar. Three bandits standing, one down. Bandit leader (Rogan) threatening to kill hostage.'",
       },
     },
-    required: ['action'],
+    required: ['context'],
   },
 };
 
@@ -235,7 +203,7 @@ const npcQueryWikiTool: LLMTool = {
 
 /** Tools available to the GM Agent */
 export function getGmTools(): LLMTool[] {
-  return [rollDiceTool, queryWikiTool, queryRulesTool, spawnNpcTool, queryNpcTool, updateCombatTool];
+  return [rollDiceTool, queryWikiTool, queryRulesTool, spawnNpcTool, queryNpcTool, updateSceneContextTool];
 }
 
 /** Tools available to NPC Agents (restricted query_wiki, no GM-only tools) */

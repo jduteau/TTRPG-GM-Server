@@ -3,9 +3,6 @@ import * as path from 'path';
 import Database from 'better-sqlite3';
 import {
   CampaignConfig,
-  Combatant,
-  CombatantInput,
-  CombatState,
   ContentBlock,
   DiceRollRecord,
   LLMMessage,
@@ -36,7 +33,7 @@ import {
   ToolCall,
   TurnRecord,
   TurnResponse,
-  UpdateCombatInput,
+  UpdateSceneContextInput,
   WikiIndexStats,
   WikiQueryInput,
   WikiQueryOutput,
@@ -66,8 +63,7 @@ interface SessionRuntime {
   gmAgent: GmAgent;
   rulesAgent: RulesAgent;
   activeNpcs: Map<string, NpcAgent>;
-  combatState: CombatState | null;
-  lastSceneDescription: string;
+  sceneContext: string;
   turnCount: number;
   pcStateJson: Record<string, PcSnapshot>;
   pendingOperatorItems: PendingOperatorItem[];
@@ -103,16 +99,16 @@ export interface SessionCoordinatorDeps {
  * Spec §3.
  *
  * Tool dispatch routing:
- *   roll_dice      → DiceRoller (concurrent-safe)
- *   query_wiki     → WikiIndex.query() (concurrent-safe; NPC scope enforced here)
- *   query_rules    → RulesAgent.ask() (concurrent-safe)
- *   spawn_npc      → wiki lookup + NpcContext assembly + NpcAgent instantiation (serial)
- *   query_npc      → NpcAgent.think() + memory consolidation (serial)
- *   update_combat  → combatState mutation (serial)
+ *   roll_dice           → DiceRoller (concurrent-safe)
+ *   query_wiki          → WikiIndex.query() (concurrent-safe; NPC scope enforced here)
+ *   query_rules         → RulesAgent.ask() (concurrent-safe)
+ *   spawn_npc           → wiki lookup + NpcContext assembly + NpcAgent instantiation (serial)
+ *   query_npc           → NpcAgent.think() + memory consolidation (serial)
+ *   update_scene_context → sceneContext string update (not serial)
  *
  * Parallel vs serial batch rule (spec §3.1):
- *   Pure concurrent batch (only roll_dice, query_wiki, query_rules): execute in parallel.
- *   Any serial tool in batch (spawn_npc, query_npc, update_combat): execute entire batch in order.
+ *   Pure concurrent batch (only roll_dice, query_wiki, query_rules, update_scene_context): execute in parallel.
+ *   Any serial tool in batch (spawn_npc, query_npc): execute entire batch in order.
  *
  * maxToolCallsPerTurn (default 10): on limit, inject system message and disable tools.
  * maxNpcAgentsPerTurn (default 3): excess query_npc calls receive busy message.
@@ -171,6 +167,10 @@ export class SessionCoordinator {
 
   // ── World Context Builder ────────────────────────────────────────────────
 
+  private static applyTemplate(template: string, fields: Record<string, unknown>): string {
+    return template.replace(/\{(\w+)\}/g, (_, key: string) => String(fields[key] ?? ''));
+  }
+
   private buildWorldContext(briefing: SessionBriefing, campaignConfig: CampaignConfig): string {
     if (briefing.situation.startsWith('[Warning:')) {
       return briefing.situation;
@@ -187,13 +187,13 @@ export class SessionCoordinator {
 
     if (briefing.partyMembers.length > 0) {
       lines.push('## Party');
-      const f = campaignConfig.pcStatFields;
       for (const pc of briefing.partyMembers) {
-        const hpCurrent = pc.fields[f.currentHp] ?? '?';
-        const hpMax = pc.fields[f.maxHp] ?? '?';
-        const ac = pc.fields[f.armourClass] ?? '?';
-        const level = pc.fields[f.level] ?? '?';
-        lines.push(`- [[${pc.wikiPath}]] (Level ${String(level)}) — HP ${String(hpCurrent)}/${String(hpMax)}, AC ${String(ac)}`);
+        const line = SessionCoordinator.applyTemplate(campaignConfig.partyLineTemplate, {
+          wikiPath: pc.wikiPath,
+          name: pc.name,
+          ...pc.fields,
+        });
+        lines.push(`- ${line}`);
       }
       lines.push('');
     }
@@ -580,95 +580,18 @@ export class SessionCoordinator {
     return { npcId: input.npcId, name: npcAgent.npcName, response: npcResponseText };
   }
 
-  private handleUpdateCombat(
-    input: UpdateCombatInput,
+  private handleUpdateSceneContext(
+    input: UpdateSceneContextInput,
     runtime: SessionRuntime,
-  ): import('../types').UpdateCombatOutput {
-    if (!runtime.combatState) {
-      runtime.combatState = { inCombat: false, round: 0, initiativeOrder: [], combatants: [] };
-    }
-    const state = runtime.combatState;
-
-    switch (input.action) {
-      case 'start_combat': {
-        const combatants: Combatant[] = (input.combatants ?? []).map((c: CombatantInput) => ({
-          id: c.id,
-          name: c.name,
-          maxHp: c.maxHp,
-          currentHp: c.currentHp,
-          isNpc: c.isNpc,
-          npcAgentId: c.npcAgentId,
-          conditions: [],
-        }));
-        runtime.combatState = { inCombat: true, round: 1, initiativeOrder: [], combatants };
-        break;
-      }
-      case 'end_combat': {
-        runtime.combatState = { inCombat: false, round: 0, initiativeOrder: [], combatants: [] };
-        break;
-      }
-      case 'set_initiative': {
-        if (input.combatantId !== undefined) {
-          const initiative = typeof input.value === 'number' ? input.value : parseInt(String(input.value), 10);
-          if (!isNaN(initiative)) {
-            const existing = state.initiativeOrder.find((e) => e.combatantId === input.combatantId);
-            if (existing) {
-              existing.initiative = initiative;
-            } else {
-              const combatant = state.combatants.find((c) => c.id === input.combatantId);
-              state.initiativeOrder.push({
-                combatantId: input.combatantId,
-                name: combatant?.name ?? input.combatantId,
-                initiative,
-                isPlayer: !(combatant?.isNpc ?? true),
-              });
-            }
-            state.initiativeOrder.sort((a, b) => b.initiative - a.initiative);
-          }
-        }
-        break;
-      }
-      case 'update_hp': {
-        if (input.combatantId !== undefined) {
-          const hp = typeof input.value === 'number' ? input.value : parseInt(String(input.value), 10);
-          if (!isNaN(hp)) {
-            const combatant = state.combatants.find((c) => c.id === input.combatantId);
-            if (combatant) combatant.currentHp = hp;
-          }
-        }
-        break;
-      }
-      case 'set_condition': {
-        if (input.combatantId !== undefined && typeof input.value === 'string') {
-          const combatant = state.combatants.find((c) => c.id === input.combatantId);
-          if (combatant && !combatant.conditions.includes(input.value)) {
-            combatant.conditions.push(input.value);
-          }
-        }
-        break;
-      }
-      case 'clear_condition': {
-        if (input.combatantId !== undefined && typeof input.value === 'string') {
-          const combatant = state.combatants.find((c) => c.id === input.combatantId);
-          if (combatant) {
-            combatant.conditions = combatant.conditions.filter((c) => c !== input.value);
-          }
-        }
-        break;
-      }
-      case 'next_round': {
-        state.round++;
-        break;
-      }
-    }
-
-    return { combatState: runtime.combatState! };
+  ): import('../types').UpdateSceneContextOutput {
+    runtime.sceneContext = input.context;
+    return { acknowledged: true };
   }
 
   // ── Tool Batch Execution ─────────────────────────────────────────────────
 
   private batchIsSerial(toolCalls: ToolCall[]): boolean {
-    const serialTools = new Set(['spawn_npc', 'query_npc', 'update_combat']);
+    const serialTools = new Set(['spawn_npc', 'query_npc']);
     return toolCalls.some((tc) => serialTools.has(tc.name));
   }
 
@@ -718,8 +641,8 @@ export class SessionCoordinator {
               rollCollector,
             );
             break;
-          case 'update_combat':
-            resultObj = this.handleUpdateCombat(tc.input as UpdateCombatInput, runtime);
+          case 'update_scene_context':
+            resultObj = this.handleUpdateSceneContext(tc.input as UpdateSceneContextInput, runtime);
             break;
           default:
             resultObj = { error: `Unknown tool: ${tc.name}` };
@@ -904,8 +827,7 @@ export class SessionCoordinator {
       campaignId: runtime.campaignId,
       gmHistory: runtime.gmAgent.getHistory(),
       activeNpcs,
-      combatState: runtime.combatState,
-      lastSceneDescription: runtime.lastSceneDescription,
+      sceneContext: runtime.sceneContext,
       turnCount: runtime.turnCount,
       pcStateJson: runtime.pcStateJson,
       pendingOperatorItems: runtime.pendingOperatorItems,
@@ -954,7 +876,6 @@ export class SessionCoordinator {
     const briefing = wikiIndex.sessionBriefing({
       campaignId,
       statePagePath: campaign.configJson.statePagePath,
-      pcStatFields: campaign.configJson.pcStatFields as unknown as Record<string, string>,
     });
     const worldContext = this.buildWorldContext(briefing, campaign.configJson);
 
@@ -991,8 +912,7 @@ export class SessionCoordinator {
       gmAgent,
       rulesAgent,
       activeNpcs: new Map(),
-      combatState: null,
-      lastSceneDescription: '',
+      sceneContext: '',
       turnCount: 0,
       pcStateJson,
       pendingOperatorItems: [],
@@ -1049,7 +969,6 @@ export class SessionCoordinator {
     const briefing = wikiIndex.sessionBriefing({
       campaignId: state.campaignId,
       statePagePath: campaign.configJson.statePagePath,
-      pcStatFields: campaign.configJson.pcStatFields as unknown as Record<string, string>,
     });
     const worldContext = this.buildWorldContext(briefing, campaign.configJson);
 
@@ -1105,8 +1024,7 @@ export class SessionCoordinator {
       gmAgent,
       rulesAgent,
       activeNpcs,
-      combatState: state.combatState,
-      lastSceneDescription: state.lastSceneDescription,
+      sceneContext: state.sceneContext,
       turnCount: state.turnCount,
       pcStateJson: state.pcStateJson,
       pendingOperatorItems: state.pendingOperatorItems,
@@ -1326,6 +1244,8 @@ export class SessionCoordinator {
       turns,
       pcState: runtime.pcStateJson,
       pendingOperatorItems: writeup.pendingOperatorItems,
+      partyLineTemplate: campaign?.configJson.partyLineTemplate ?? '',
+      statePageTemplate: campaign?.configJson.statePageTemplate ?? '',
     });
 
     // Step 4: Mark all memories incorporated

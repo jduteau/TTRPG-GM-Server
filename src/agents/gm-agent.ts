@@ -21,7 +21,7 @@ export interface GmAgentOptions {
  *
  * Responsible for:
  * - Narrative prose and scene management
- * - Orchestrating tool calls (roll_dice, query_wiki, query_rules, spawn_npc, query_npc, update_combat)
+ * - Orchestrating tool calls (roll_dice, query_wiki, query_rules, spawn_npc, query_npc, update_scene_context)
  * - Maintaining the conversation history (sliding window managed by coordinator)
  *
  * The tool call loop is executed by the Session Coordinator, not this class.

@@ -33,15 +33,7 @@ const CreateCampaignSchema = z.object({
   vaultPath: z.string().min(1),
   statePagePath: z.string().min(1),
   statePageTemplate: z.string().min(1),
-  pcStatFields: z.object({
-    currentHp: z.string(),
-    maxHp: z.string(),
-    armourClass: z.string(),
-    combatStat: z.string(),
-    level: z.string(),
-    xpCurrent: z.string().optional(),
-    xpNextLevel: z.string().optional(),
-  }),
+  partyLineTemplate: z.string().min(1),
   sessionInstructions: z.string().optional(),
   rulesInstructions: z.string().optional(),
 });
@@ -56,7 +48,7 @@ campaignsRouter.post('/', (req: Request<Record<string, never>>, res: Response, n
       vaultPath: body.vaultPath,
       statePagePath: body.statePagePath,
       statePageTemplate: body.statePageTemplate,
-      pcStatFields: body.pcStatFields,
+      partyLineTemplate: body.partyLineTemplate,
       setting: body.setting ?? '',
       sessionInstructions: body.sessionInstructions,
       rulesInstructions: body.rulesInstructions,
@@ -116,7 +108,7 @@ campaignsRouter.patch('/:id', (req: Request<{ id: string }>, res: Response, next
       body.vaultPath !== undefined ||
       body.statePagePath !== undefined ||
       body.statePageTemplate !== undefined ||
-      body.pcStatFields !== undefined ||
+      body.partyLineTemplate !== undefined ||
       body.sessionInstructions !== undefined ||
       body.rulesInstructions !== undefined;
 
@@ -128,7 +120,7 @@ campaignsRouter.patch('/:id', (req: Request<{ id: string }>, res: Response, next
         ...(body.statePageTemplate !== undefined
           ? { statePageTemplate: body.statePageTemplate }
           : {}),
-        ...(body.pcStatFields !== undefined ? { pcStatFields: body.pcStatFields } : {}),
+        ...(body.partyLineTemplate !== undefined ? { partyLineTemplate: body.partyLineTemplate } : {}),
         ...(body.sessionInstructions !== undefined
           ? { sessionInstructions: body.sessionInstructions }
           : {}),

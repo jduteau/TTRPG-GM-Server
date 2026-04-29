@@ -46,6 +46,8 @@ function makeInput(overrides: Partial<RecapInput> = {}): RecapInput {
     turns: [],
     pcState: {},
     pendingOperatorItems: [],
+    partyLineTemplate: '- [[{wikiPath}]] — {hp_current}/{hp_max} HP',
+    statePageTemplate: '',
     ...overrides,
   };
 }

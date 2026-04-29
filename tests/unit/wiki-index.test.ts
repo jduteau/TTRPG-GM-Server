@@ -91,7 +91,6 @@ describe('WikiIndex', () => {
       const briefing = index.sessionBriefing({
         campaignId: 'camp-1',
         statePagePath: 'Wiki/State/Nonexistent-State',
-        pcStatFields: {},
       });
       expect(briefing.partyMembers).toEqual([]);
       expect(briefing.activeThreads).toEqual([]);
@@ -104,11 +103,6 @@ describe('WikiIndex', () => {
       const briefing = index.sessionBriefing({
         campaignId: 'camp-1',
         statePagePath: 'Wiki/State/Current-Session',
-        pcStatFields: {
-          currentHp: 'hp_current',
-          maxHp: 'hp_max',
-          level: 'level',
-        },
       });
 
       const aerin = briefing.partyMembers.find((pc) => pc.name === 'Aerin');
@@ -125,7 +119,6 @@ describe('WikiIndex', () => {
       const briefing = index.sessionBriefing({
         campaignId: 'camp-1',
         statePagePath: 'Wiki/State/Current-Session',
-        pcStatFields: {},
       });
       // suggestedPrewarms should include NPCs linked from the location page
       expect(Array.isArray(briefing.suggestedPrewarms)).toBe(true);
@@ -141,7 +134,6 @@ describe('WikiIndex', () => {
       const briefing = restrictedIndex.sessionBriefing({
         campaignId: 'camp-1',
         statePagePath: 'Wiki/State/Current-Session',
-        pcStatFields: { currentHp: 'hp_current' },
       });
       // Aerin page excluded → fallback PcSnapshot with empty fields
       const aerin = briefing.partyMembers.find(

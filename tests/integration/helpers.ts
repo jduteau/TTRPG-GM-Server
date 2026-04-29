@@ -95,14 +95,7 @@ export const BASE_CONFIG: CampaignConfig = {
   vaultPath: FIXTURE_VAULT,
   statePagePath: 'Wiki/State/Current-Session',
   statePageTemplate: '',
-  pcStatFields: {
-    currentHp: 'hp_current',
-    maxHp: 'hp_max',
-    armourClass: 'ac',
-    combatStat: 'str',
-    level: 'level',
-  },
-  gameSystem: 'D&D 5e',
+  partyLineTemplate: '- [[{wikiPath}]] — {hp_current}/{hp_max} HP',
   setting: 'Waterdeep',
 };
 

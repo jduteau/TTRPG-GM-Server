@@ -35,14 +35,7 @@ const BASE_CONFIG: CampaignConfig = {
   vaultPath: '/vault',
   statePagePath: 'Wiki/State',
   statePageTemplate: '',
-  pcStatFields: {
-    currentHp: 'hp_current',
-    maxHp: 'hp_max',
-    armourClass: 'ac',
-    combatStat: 'str',
-    level: 'level',
-  },
-  gameSystem: 'D&D 5e',
+  partyLineTemplate: '- [[{wikiPath}]] — {hp_current}/{hp_max} HP',
   setting: 'Fantasy',
 };
 
@@ -76,8 +69,7 @@ function makeSessionState(sessionId = 'sess-1', campaignId = 'camp-1'): SessionS
     campaignId,
     gmHistory: [{ role: 'user', content: 'Begin.' }],
     activeNpcs: {},
-    combatState: null,
-    lastSceneDescription: 'A dimly lit tavern.',
+    sceneContext: 'A dimly lit tavern.',
     turnCount: 1,
     pcStateJson: {},
     pendingOperatorItems: [],
@@ -130,7 +122,7 @@ describe('CampaignRepository', () => {
     };
     expect(row).toBeDefined();
     expect(row.name).toBe('Test Campaign');
-    expect(JSON.parse(row.config_json)).toMatchObject({ gameSystem: 'D&D 5e' });
+    expect(JSON.parse(row.config_json)).toMatchObject({ partyLineTemplate: expect.any(String) });
   });
 
   it('getById() returns null for unknown id', () => {
@@ -145,7 +137,7 @@ describe('CampaignRepository', () => {
     expect(result).not.toBeNull();
     expect(result!.id).toBe('camp-1');
     expect(result!.rulesSystem).toBe('D&D 5e');
-    expect(result!.configJson.gameSystem).toBe('D&D 5e');
+    expect(result!.configJson.partyLineTemplate).toBeTruthy();
     expect(result!.configJson.setting).toBe('Fantasy');
   });
 
@@ -265,7 +257,7 @@ describe('SessionRepository', () => {
 
     const updated = makeSessionState();
     updated.turnCount = 5;
-    updated.lastSceneDescription = 'A dungeon corridor.';
+    updated.sceneContext = 'A dungeon corridor.';
     repo.saveState('sess-1', updated);
 
     const row = db.prepare('SELECT * FROM session_state WHERE session_id = ?').get('sess-1') as {
@@ -290,9 +282,8 @@ describe('SessionRepository', () => {
     expect(loaded).not.toBeNull();
     expect(loaded!.sessionId).toBe('sess-1');
     expect(loaded!.campaignId).toBe('camp-1');
-    expect(loaded!.lastSceneDescription).toBe('A dimly lit tavern.');
+    expect(loaded!.sceneContext).toBe('A dimly lit tavern.');
     expect(loaded!.gmHistory).toHaveLength(1);
-    expect(loaded!.combatState).toBeNull();
     expect(loaded!.pendingOperatorItems).toEqual([]);
   });
 
