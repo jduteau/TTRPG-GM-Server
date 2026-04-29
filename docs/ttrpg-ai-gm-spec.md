@@ -1318,13 +1318,10 @@ Course corrections during play (narrative rewinds, undoing a GM decision) are ha
 CREATE TABLE campaigns (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
-  setting TEXT,
   rules_system TEXT NOT NULL,    -- slugified to derive data/rules/{slug}/ path
   created_at TEXT NOT NULL,
   config_json TEXT NOT NULL
   -- config_json includes:
-  --   vaultPath: string
-  --   statePagePath: string        (e.g. "Wiki/State/Current-Session")
   --   statePageTemplate: string    ({field} substitution template; see CampaignConfig in §14)
   --   partyLineTemplate: string    (per-PC line format used inside statePageTemplate)
   --   campaignInstructions: string (optional — tone, GM behaviour, persistent campaign rules)
@@ -1534,7 +1531,7 @@ Single Bearer token. All endpoints except `GET /health` require `Authorization: 
 #### Campaigns
 ```
 POST   /campaigns
-       Body: { name, setting?, rulesSystem, vaultPath, statePagePath,
+       Body: { name, rulesSystem,
                statePageTemplate, partyLineTemplate, campaignInstructions?,
                rulesInstructions? }
        Rules documents are loaded from disk at data/rules/{gameSystemSlug}/
@@ -1908,8 +1905,6 @@ When creating a campaign via `POST /campaigns`, the following fields are stored 
 
 ```typescript
 interface CampaignConfig {
-  vaultPath: string;
-  statePagePath: string;
   statePageTemplate: string;     // {field} substitution template for the state page block in recap.
                                  // Top-level variables:
                                  //   {partyLines} — one formatted line per PC, built by iterating
