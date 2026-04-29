@@ -74,6 +74,8 @@ export interface LLMProviderConfig {
 
 export interface CampaignConfig {
   vaultPath: string;
+  githubRepo?: string;
+  githubBranch?: string;
   statePagePath: string;
   statePageTemplate: string;
   partyLineTemplate: string;

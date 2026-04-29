@@ -12,6 +12,7 @@ import {
 } from '../types';
 import { parsePage } from './wiki-parser';
 import { filterPages, resolveLinks } from './link-resolver';
+import { syncFromGitHub } from './github-sync';
 
 /**
  * In-memory wiki index for a single campaign vault.
@@ -22,15 +23,26 @@ import { filterPages, resolveLinks } from './link-resolver';
  *
  * Spec §6.5: startup triggers full build. Reindex is atomic (build new map, swap).
  */
+export interface WikiIndexGitHubOptions {
+  githubRepo: string;
+  githubBranch?: string;
+}
+
 export class WikiIndex {
   private pageMap: PageMap = new Map();
   private readonly vaultPath: string;
   private readonly excludePatterns: string[];
+  private readonly github: WikiIndexGitHubOptions | null;
   private lastIndexed: Date | null = null;
 
-  constructor(vaultPath: string, excludePatterns: string[] = []) {
+  constructor(
+    vaultPath: string,
+    excludePatterns: string[] = [],
+    github: WikiIndexGitHubOptions | null = null,
+  ) {
     this.vaultPath = vaultPath;
     this.excludePatterns = excludePatterns;
+    this.github = github;
   }
 
   /**
@@ -47,6 +59,11 @@ export class WikiIndex {
     // 6. Atomic swap: newMap → this.pageMap
     // 7. Log parse errors per file, continue (spec §15 Wiki Index resilience)
     //
+    // Sync from GitHub if configured
+    if (this.github) {
+      syncFromGitHub(this.github.githubRepo, this.vaultPath, this.github.githubBranch);
+    }
+
     // Stub: scan for .md files and parse them if vault exists
     const newMap: PageMap = new Map();
 

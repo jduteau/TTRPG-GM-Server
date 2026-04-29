@@ -867,7 +867,11 @@ export class SessionCoordinator {
     // Reindex wiki
     let wikiIndex = this.wikiIndexes.get(campaignId);
     if (!wikiIndex) {
-      wikiIndex = new WikiIndex(campaign.configJson.vaultPath);
+      const github =
+        campaign.configJson.githubRepo != null
+          ? { githubRepo: campaign.configJson.githubRepo, githubBranch: campaign.configJson.githubBranch }
+          : null;
+      wikiIndex = new WikiIndex(campaign.configJson.vaultPath, [], github);
       this.wikiIndexes.set(campaignId, wikiIndex);
     }
     const wikiStats = wikiIndex.rebuild();
@@ -961,7 +965,11 @@ export class SessionCoordinator {
     // Reindex wiki
     let wikiIndex = this.wikiIndexes.get(state.campaignId);
     if (!wikiIndex) {
-      wikiIndex = new WikiIndex(campaign.configJson.vaultPath);
+      const github =
+        campaign.configJson.githubRepo != null
+          ? { githubRepo: campaign.configJson.githubRepo, githubBranch: campaign.configJson.githubBranch }
+          : null;
+      wikiIndex = new WikiIndex(campaign.configJson.vaultPath, [], github);
       this.wikiIndexes.set(state.campaignId, wikiIndex);
     }
     wikiIndex.rebuild();

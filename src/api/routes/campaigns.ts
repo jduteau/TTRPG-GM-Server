@@ -31,6 +31,14 @@ const CreateCampaignSchema = z.object({
   setting: z.string().optional(),
   rulesSystem: z.string().min(1),
   vaultPath: z.string().min(1),
+  githubRepo: z
+    .string()
+    .regex(/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/, 'Must be in "owner/repo" format')
+    .optional(),
+  githubBranch: z
+    .string()
+    .regex(/^[a-zA-Z0-9\/_.-]+$/, 'Invalid branch name')
+    .optional(),
   statePagePath: z.string().min(1),
   statePageTemplate: z.string().min(1),
   partyLineTemplate: z.string().min(1),
@@ -46,6 +54,8 @@ campaignsRouter.post('/', (req: Request<Record<string, never>>, res: Response, n
     const body = CreateCampaignSchema.parse(req.body);
     const configJson: CampaignConfig = {
       vaultPath: body.vaultPath,
+      githubRepo: body.githubRepo,
+      githubBranch: body.githubBranch,
       statePagePath: body.statePagePath,
       statePageTemplate: body.statePageTemplate,
       partyLineTemplate: body.partyLineTemplate,
@@ -105,6 +115,8 @@ campaignsRouter.patch('/:id', (req: Request<{ id: string }>, res: Response, next
     // Rebuild configJson from merged state when config fields are patched
     const anyConfigChanged =
       body.vaultPath !== undefined ||
+      body.githubRepo !== undefined ||
+      body.githubBranch !== undefined ||
       body.statePagePath !== undefined ||
       body.statePageTemplate !== undefined ||
       body.partyLineTemplate !== undefined ||
@@ -115,6 +127,8 @@ campaignsRouter.patch('/:id', (req: Request<{ id: string }>, res: Response, next
       fields.configJson = {
         ...campaign.configJson,
         ...(body.vaultPath !== undefined ? { vaultPath: body.vaultPath } : {}),
+        ...(body.githubRepo !== undefined ? { githubRepo: body.githubRepo } : {}),
+        ...(body.githubBranch !== undefined ? { githubBranch: body.githubBranch } : {}),
         ...(body.statePagePath !== undefined ? { statePagePath: body.statePagePath } : {}),
         ...(body.statePageTemplate !== undefined
           ? { statePageTemplate: body.statePageTemplate }
