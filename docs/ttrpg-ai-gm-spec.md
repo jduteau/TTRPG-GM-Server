@@ -1553,6 +1553,7 @@ POST   /campaigns/{id}/rules/reload   Rescan data/rules/{gameSystemSlug}/ and re
                                       is not modified — a warning is logged and the response
                                       body includes { "activeSessionWarning": true }.
 GET    /campaigns/{id}/rules           List .md files currently in data/rules/{gameSystemSlug}/
+GET    /campaigns/{id}/sessions        List the sessions for the given campaign
 ```
 
 #### Sessions

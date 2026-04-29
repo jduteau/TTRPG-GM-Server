@@ -200,3 +200,15 @@ campaignsRouter.get('/:id/rules', (req: Request<{ id: string }>, res: Response, 
     next(err);
   }
 });
+
+// GET /campaigns/:id/sessions
+campaignsRouter.get('/:id/sessions', (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+  try {
+    const id = req.params.id;
+    const campaign = campaignRepo.getById(id);
+    if (!campaign) return next(createHttpError(404, 'Campaign not found', 'CAMPAIGN_NOT_FOUND'));
+    res.json(sessionRepo.listForCampaign(id));
+  } catch (err) {
+    next(err);
+  }
+});

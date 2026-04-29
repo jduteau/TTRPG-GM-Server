@@ -12,6 +12,7 @@ import {
 export interface SessionRepository {
   create(session: Session): void;
   getById(id: string): Session | null;
+  listForCampaign(campaignId: string): Session[];
   getLatestForCampaign(campaignId: string): Session | null;
   saveState(sessionId: string, state: SessionState): void;
   loadState(sessionId: string): SessionState | null;
@@ -106,6 +107,17 @@ export class SqliteSessionRepository implements SessionRepository {
       .prepare('SELECT * FROM sessions WHERE id = ?')
       .get(id) as SessionRow | undefined;
     return row ? rowToSession(row) : null;
+  }
+
+  listForCampaign(campaignId: string): Session[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM sessions
+         WHERE campaign_id = ?
+         ORDER BY session_number ASC`,
+      )
+      .all(campaignId) as SessionRow[];
+    return rows.map(rowToSession);
   }
 
   getLatestForCampaign(campaignId: string): Session | null {
