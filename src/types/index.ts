@@ -72,11 +72,11 @@ export interface LLMProviderConfig {
 // Campaign & Config Types
 // ============================================================================
 
+export const STATE_PAGE_PATH = 'Wiki/State/Current-Session';
+
 export interface CampaignConfig {
-  vaultPath: string;
   githubRepo?: string;
   githubBranch?: string;
-  statePagePath: string;
   statePageTemplate: string;
   partyLineTemplate: string;
   campaignInstructions?: string;

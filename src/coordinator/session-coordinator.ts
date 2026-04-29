@@ -30,6 +30,7 @@ import {
   SpawnNpcInput,
   SpawnNpcOutput,
   SpawnNpcOutputNoHint,
+  STATE_PAGE_PATH,
   ToolCall,
   TurnRecord,
   TurnResponse,
@@ -867,11 +868,12 @@ export class SessionCoordinator {
     // Reindex wiki
     let wikiIndex = this.wikiIndexes.get(campaignId);
     if (!wikiIndex) {
+      const vaultPath = path.join(process.cwd(), 'data', 'vaults', campaignId);
       const github =
         campaign.configJson.githubRepo != null
           ? { githubRepo: campaign.configJson.githubRepo, githubBranch: campaign.configJson.githubBranch }
           : null;
-      wikiIndex = new WikiIndex(campaign.configJson.vaultPath, [], github);
+      wikiIndex = new WikiIndex(vaultPath, [], github);
       this.wikiIndexes.set(campaignId, wikiIndex);
     }
     const wikiStats = wikiIndex.rebuild();
@@ -879,7 +881,7 @@ export class SessionCoordinator {
     // Build world context
     const briefing = wikiIndex.sessionBriefing({
       campaignId,
-      statePagePath: campaign.configJson.statePagePath,
+      statePagePath: STATE_PAGE_PATH,
     });
     const worldContext = this.buildWorldContext(briefing, campaign.configJson);
 
@@ -965,11 +967,12 @@ export class SessionCoordinator {
     // Reindex wiki
     let wikiIndex = this.wikiIndexes.get(state.campaignId);
     if (!wikiIndex) {
+      const vaultPath = path.join(process.cwd(), 'data', 'vaults', state.campaignId);
       const github =
         campaign.configJson.githubRepo != null
           ? { githubRepo: campaign.configJson.githubRepo, githubBranch: campaign.configJson.githubBranch }
           : null;
-      wikiIndex = new WikiIndex(campaign.configJson.vaultPath, [], github);
+      wikiIndex = new WikiIndex(vaultPath, [], github);
       this.wikiIndexes.set(state.campaignId, wikiIndex);
     }
     wikiIndex.rebuild();
@@ -977,7 +980,7 @@ export class SessionCoordinator {
     // Rebuild world context
     const briefing = wikiIndex.sessionBriefing({
       campaignId: state.campaignId,
-      statePagePath: campaign.configJson.statePagePath,
+      statePagePath: STATE_PAGE_PATH,
     });
     const worldContext = this.buildWorldContext(briefing, campaign.configJson);
 
