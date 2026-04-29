@@ -58,7 +58,7 @@ The **Wiki Index** is a non-agent service (no LLM) that reads and indexes the Ob
 
 **SQLite is a within-session scratch pad.** NPC memories are temporary during a session. At session end they are serialised into the recap and marked incorporated. The wiki (updated by the operator) is the sole memory baseline at every session start.
 
-**Rules documents are Markdown.** Rules files live in `data/rules/{gameSystemSlug}/` as `.md` files, where `gameSystemSlug` is a slugified form of `campaign.gameSystem` (lowercase, spaces and special characters replaced with hyphens). Multiple campaigns using the same game system share the same rules directory. The system is rules-agnostic; the operator provides the appropriate rules documents for their game system.
+**Rules documents are Markdown.** Rules files live in `data/rules/{gameSystemSlug}/` as `.md` files, where `gameSystemSlug` is a slugified form of `campaign.rulesSystem` (lowercase, spaces and special characters replaced with hyphens). Multiple campaigns using the same game system share the same rules directory. The system is rules-agnostic; the operator provides the appropriate rules documents for their game system.
 
 **`gm_only` content is accessible to agents but never surfaced to the player.** Wiki pages or sections marked `gm_only: true` contain GM-facing material. All agents may read this content to inform their behaviour, but the GM Agent must never reproduce it in player-facing output.
 
@@ -584,7 +584,8 @@ Once per session. System prompt assembled from:
 1. `prompts/gm-base.txt`
 2. Rules summary (Rules Agent, session start)
 3. World context block (from `wikiIndex.sessionBriefing()` — includes PC stats and current situation)
-4. Session instructions from campaign config
+4. Campaign instructions from campaign config (`campaignInstructions`) — persistent, applied every session; use for tone, GM behaviour, and campaign-wide rules
+5. Session instructions passed at `POST /sessions` (`sessionInstructions`) — optional, per-session only; not stored on the campaign record; not re-applied on resume
 
 Module and adventure content lives in the wiki. The GM retrieves it via `query_wiki` during play as needed, keeping the initial context lean.
 
@@ -622,6 +623,9 @@ apply that same ruling again even if a later query_rules response differs.
 ## Current World Context
 {world_context}
 
+## Campaign Instructions
+{campaign_instructions}
+
 ## Session Instructions
 {session_instructions}
 
@@ -657,11 +661,12 @@ or "gap" (rules documents don't cover this). In all cases you make the final
 ruling and continue play. Gaps and ambiguities are recorded automatically.
 
 update_scene_context
-Call this at the end of any turn where the scene state has changed meaningfully.
-Write a compact plain-text note (max 200 words) describing the current situation
-in whatever terms are relevant to your game system. This is used to re-establish
-the scene if the session is interrupted and resumed. Replace the previous note
-entirely each time — do not append.
+Call this at the end of any turn where the scene state has changed meaningfully —
+combat begins or progresses, the party moves to a new location, a significant
+event alters the situation. Write a compact plain-text note describing the
+current situation; it replaces the previous note entirely. Include whoever is
+present, rough status of combatants if in combat, current location, and any
+urgent conditions. Max 200 words.
 
 spawn_npc
 Use this the first time an NPC appears if ANY of the following are true:
@@ -879,7 +884,7 @@ For `"gap"` and `"ambiguous"` responses the coordinator automatically records a 
 **Mid-session consistency:** if the GM has already ruled on something and a later `query_rules` response conflicts with that ruling, the GM continues applying its earlier ruling for the rest of the session. The GM Agent's own session history is sufficient context for this — no special mechanism is needed beyond the GM being instructed to maintain consistency.
 
 #### Instantiation
-Once per campaign (shared across campaigns using the same game system). Rules `.md` files from `data/rules/{gameSystemSlug}/` where `gameSystemSlug` is derived from `campaign.gameSystem` by lowercasing and replacing spaces and special characters with hyphens (e.g. `"AD&D 1st Edition"` → `ad-d-1st-edition`, `"Pathfinder 2e"` → `pathfinder-2e`). The game system and any specific interpretive guidance are provided via campaign config (`campaign.gameSystem` and `campaign.rulesInstructions`).
+Once per campaign (shared across campaigns using the same game system). Rules `.md` files from `data/rules/{gameSystemSlug}/` where `gameSystemSlug` is derived from `campaign.rulesSystem` by lowercasing and replacing spaces and special characters with hyphens (e.g. `"AD&D 1st Edition"` → `ad-d-1st-edition`, `"Pathfinder 2e"` → `pathfinder-2e`). The game system and any specific interpretive guidance are provided via the campaign record (`campaign.rulesSystem` and `campaign.configJson.rulesInstructions`).
 
 **Loading:** Concatenate all `.md` files. If estimated tokens < `rulesContextLimit` (default: 80,000): full text in system prompt. If over: chunk at ~1,500 tokens, embed, in-memory vector index (`vectra` / `chromadb`), retrieve top-5 per query.
 
@@ -949,7 +954,7 @@ interface SessionBriefing {
 interface PcSnapshot {
   name: string;
   wikiPath: string;
-  frontmatter: Record<string, unknown>;  // full PC page frontmatter, as-is
+  fields: Record<string, unknown>;  // full PC page frontmatter, as-is
 }
 ```
 
@@ -1319,10 +1324,11 @@ CREATE TABLE campaigns (
   config_json TEXT NOT NULL
   -- config_json includes:
   --   vaultPath: string
-  --   statePagePath: string       (e.g. "Wiki/State/Current-Session")
-  --   statePageTemplate: string   ({field} substitution template; see CampaignConfig in §14)
-  --   sessionInstructions: string
-  --   rulesInstructions: string
+  --   statePagePath: string        (e.g. "Wiki/State/Current-Session")
+  --   statePageTemplate: string    ({field} substitution template; see CampaignConfig in §14)
+  --   partyLineTemplate: string    (per-PC line format used inside statePageTemplate)
+  --   campaignInstructions: string (optional — tone, GM behaviour, persistent campaign rules)
+  --   rulesInstructions: string    (optional — interpretive guidance for the Rules Agent)
 );
 
 CREATE TABLE sessions (
@@ -1342,7 +1348,7 @@ CREATE TABLE session_state (
   session_id TEXT PRIMARY KEY REFERENCES sessions(id),
   gm_history_json TEXT NOT NULL,
   active_npcs_json TEXT NOT NULL,   -- map of npcId → NpcAgentState (includes allowedWikiPaths)
-  scene_context TEXT NOT NULL DEFAULT '',  -- freeform GM note on current situation
+  scene_description TEXT,           -- freeform GM note on current situation (sceneContext)
   turn_count INTEGER NOT NULL DEFAULT 0,
   pc_state_json TEXT NOT NULL DEFAULT '{}',              -- PC frontmatter snapshot from session start
   pending_operator_items_json TEXT NOT NULL DEFAULT '[]', -- wiki pages needed + rules gaps/contradictions
@@ -1398,7 +1404,7 @@ CREATE TABLE dice_rolls (
 );
 
 -- Rules documents are loaded from disk at data/rules/{gameSystemSlug}/*.md
--- Slug derived from campaign.gameSystem: lowercase, spaces/special chars → hyphens.
+-- Slug derived from campaign.rulesSystem: lowercase, spaces/special chars → hyphens.
 -- Multiple campaigns sharing a game system use the same rules directory.
 -- NOT stored in SQLite. The data/rules/ directory is the sole source of truth.
 -- The Rules Agent reads these files directly at instantiation.
@@ -1528,13 +1534,13 @@ Single Bearer token. All endpoints except `GET /health` require `Authorization: 
 #### Campaigns
 ```
 POST   /campaigns
-       Body: { name, setting?, gameSystem, vaultPath, statePagePath,
-               statePageTemplate, partyLineTemplate, sessionInstructions?,
+       Body: { name, setting?, rulesSystem, vaultPath, statePagePath,
+               statePageTemplate, partyLineTemplate, campaignInstructions?,
                rulesInstructions? }
        Rules documents are loaded from disk at data/rules/{gameSystemSlug}/
-       where gameSystemSlug = gameSystem.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+       where gameSystemSlug = rulesSystem.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '')
        Place .md files there before starting the first session.
-       Multiple campaigns sharing a gameSystem share the same rules directory.
+       Multiple campaigns sharing a rulesSystem share the same rules directory.
 
 GET    /campaigns
 GET    /campaigns/{id}
@@ -1657,18 +1663,18 @@ interface PendingRuling {
   turn: number;                  // see turn transcript for GM's actual ruling
 }
 
-interface PcSnapshot {
-  name: string;
-  wikiPath: string;
-  frontmatter: Record<string, unknown>;  // full PC page frontmatter, as-is
-}
-
 interface NpcAgentState {
   npcId: string;
   npcName: string;
   history: LLMMessage[];
   systemPrompt: string;
   allowedWikiPaths: string[];   // paths this NPC may query_wiki
+}
+
+interface PcSnapshot {
+  name: string;
+  wikiPath: string;
+  fields: Record<string, unknown>;  // full PC page frontmatter, as-is
 }
 ```
 
@@ -1826,7 +1832,7 @@ server:
 llm:
   provider: "anthropic"
   apiKeyEnvVar: "ANTHROPIC_API_KEY"
-  model: "claude-opus-4-6"
+  model: "claude-opus-4-5"
   temperature: 0.8
   maxTokens: 4096
   agents:
@@ -1925,9 +1931,11 @@ interface CampaignConfig {
   partyLineTemplate: string;     // per-PC line format used to build {partyLines}
                                  // any PC frontmatter field usable as {fieldName}
                                  // must include {wikiPath} to generate correct wikilinks
-  gameSystem: string;
-  setting: string;
-  sessionInstructions?: string;
+  campaignInstructions?: string; // Persistent GM guidance applied every session.
+                                 // Injected between world context and session instructions.
+                                 // Use for tone, GM behaviour, and campaign-wide rules:
+                                 // e.g. "This campaign is dark and gritty — maintain dread"
+                                 // or "You are voicing all characters directly."
   rulesInstructions?: string;
 }
 ```
