@@ -1,26 +1,26 @@
 # TTRPG AI Game Master — System Design Specification
 
-**Version:** 1.17\
-**Target Implementors:** Claude Code, OpenAI Codex, or a human developer\
-**Language Preference:** TypeScript (Node.js) or Python 3.11+\
+**Version:** 1.20  
+**Target Implementors:** Claude Code, OpenAI Codex, or a human developer  
+**Language Preference:** TypeScript (Node.js) or Python 3.11+  
 **Status:** Ready for implementation
 
 ---
 
 ## Table of Contents
 
- 1. [System Overview](#1-system-overview)
- 2. [Architecture](#2-architecture)
- 3. [Session Coordinator](#3-session-coordinator)
- 4. [Agent Tools](#4-agent-tools)
- 5. [Agent Specifications](#5-agent-specifications)
-    - 5.1 [GM Agent](#51-gm-agent)
-    - 5.2 [NPC Agent](#52-npc-agent)
-    - 5.3 [Rules Agent](#53-rules-agent)
- 6. [Wiki Index Subsystem](#6-wiki-index-subsystem)
- 7. [Session Recap Document](#7-session-recap-document)
- 8. [LLM Provider Abstraction](#8-llm-provider-abstraction)
- 9. [Persistence Layer](#9-persistence-layer)
+1. [System Overview](#1-system-overview)
+2. [Architecture](#2-architecture)
+3. [Session Coordinator](#3-session-coordinator)
+4. [Agent Tools](#4-agent-tools)
+5. [Agent Specifications](#5-agent-specifications)
+   - 5.1 [GM Agent](#51-gm-agent)
+   - 5.2 [NPC Agent](#52-npc-agent)
+   - 5.3 [Rules Agent](#53-rules-agent)
+6. [Wiki Index Subsystem](#6-wiki-index-subsystem)
+7. [Session Recap Document](#7-session-recap-document)
+8. [LLM Provider Abstraction](#8-llm-provider-abstraction)
+9. [Persistence Layer](#9-persistence-layer)
 10. [Session Lifecycle](#10-session-lifecycle)
 11. [REST API](#11-rest-api)
 12. [Data Schemas](#12-data-schemas)
@@ -39,7 +39,7 @@ This application provides a headless AI-powered Game Master (GM) for solo tablet
 The system is composed of three specialised AI agents orchestrated by a central **Session Coordinator**:
 
 | Agent | Responsibility |
-| --- | --- |
+|---|---|
 | **GM Agent** | Narrative prose, scene creation, session flow, combat narration, player-facing output |
 | **NPC Agent** | Voice and actions of a named NPC; one instance per NPC who meets the spawn criteria (§4.5) |
 | **Rules Agent** | Advisory rules lookup; provides a rules summary at session start; answers mechanical questions during play; flags gaps and ambiguities for operator review |
@@ -48,7 +48,7 @@ The **Wiki Index** is a non-agent service (no LLM) that reads and indexes the Ob
 
 ### Design Principles
 
-**The wiki is strictly read-only.** The application never writes to, modifies, or deletes vault files.
+**The wiki is strictly read-only.** The application never writes to, modifies, or deletes vault files. The sole acknowledged exception is `Wiki/State/Current-Session.md`, which the *operator* overwrites after each session — not the app.
 
 **The operator maintains the wiki.** All world facts, NPC data, locations, factions, session history, player characters, and campaign module content live in Obsidian. The app reads it.
 
@@ -58,9 +58,9 @@ The **Wiki Index** is a non-agent service (no LLM) that reads and indexes the Ob
 
 **SQLite is a within-session scratch pad.** NPC memories are temporary during a session. At session end they are serialised into the recap and marked incorporated. The wiki (updated by the operator) is the sole memory baseline at every session start.
 
-**Rules documents are Markdown.** Rules files live in `data/rules/{campaignId}/` as `.md` files. The system is rules-agnostic; the operator provides the appropriate rules documents for their game system.
+**Rules documents are Markdown.** Rules files live in `data/rules/{gameSystemSlug}/` as `.md` files, where `gameSystemSlug` is a slugified form of `campaign.gameSystem` (lowercase, spaces and special characters replaced with hyphens). Multiple campaigns using the same game system share the same rules directory. The system is rules-agnostic; the operator provides the appropriate rules documents for their game system.
 
-`gm_only` **content is accessible to agents but never surfaced to the player.** Wiki pages or sections marked `gm_only: true` contain GM-facing material. All agents may read this content to inform their behaviour, but the GM Agent must never reproduce it in player-facing output.
+**`gm_only` content is accessible to agents but never surfaced to the player.** Wiki pages or sections marked `gm_only: true` contain GM-facing material. All agents may read this content to inform their behaviour, but the GM Agent must never reproduce it in player-facing output.
 
 ### NPC Memory Model
 
@@ -206,9 +206,8 @@ Each iteration the LLM sees its full history — all prior reasoning, all tool r
 **Parallel vs sequential execution.** When the LLM emits multiple tool calls in a single response:
 
 - **Execute concurrently** (no shared state): `roll_dice`, `query_wiki`, `query_rules`
-- **Execute serially, in order emitted**: `spawn_npc`, `query_npc`, `update_combat`
+- **Execute serially, in order emitted**: `spawn_npc`, `query_npc`
   - `spawn_npc` / `query_npc`: NPC agents must exist before being queried
-  - `update_combat`: mutates shared `combatState`; ordering matters (HP updates, condition changes must apply in sequence)
 
 **Mixed batch rule:** if a batch contains *any* serial tool, execute the *entire* batch in emitted order — do not split into serial-first/concurrent-second groups. This prevents the case where a `query_wiki` is intended to inform a subsequent `spawn_npc` in the same batch. Correctness takes priority over the latency optimisation that concurrent execution provides. Pure concurrent batches (only `roll_dice`, `query_wiki`, `query_rules`) may still be executed in parallel.
 
@@ -223,7 +222,6 @@ All results from a batch are collected before the next LLM call. The LLM never r
    - `query_rules` → Rules Agent `think()` → injects `QueryRulesOutput`; if `ruling` is `"gap"` or `"ambiguous"`, coordinator automatically appends a `PendingRuling` to `session_state.pendingOperatorItems`
    - `spawn_npc` → wiki lookup + `NpcContext` assembly → NPC Agent instantiation → injects `SpawnNpcOutput`
    - `query_npc` → NPC Agent `think()` → memory consolidation → injects `QueryNpcOutput`; if `query_npc` call count for this turn exceeds `maxNpcAgentsPerTurn`, injects `"[{npcName} is occupied — voice them yourself for this exchange]"` instead
-   - `update_combat` → applies change to `session_state.combatState` → injects `UpdateCombatOutput`
 3. **Tool call limit:** enforces `maxToolCallsPerTurn` (default: 10). On limit injects: `[System: tool call limit reached — produce your final narrative response now]`.
 4. **Session state:** overwrites `session_state` in SQLite after every turn.
 5. **Session start:** triggers wiki reindex, calls `wikiIndex.sessionBriefing()` for world context, requests rules summary from Rules Agent, instantiates GM Agent, pre-warms NPC agents.
@@ -545,94 +543,44 @@ After the NPC responds, the coordinator automatically triggers memory consolidat
 
 ---
 
-### 4.6 `update_combat`
+### 4.6 `update_scene_context`
 
 **Available to:** GM Agent only
 
 ```typescript
 {
-  "name": "update_combat",
-  "description": "Update the combat state tracker. Call this whenever combat state changes: when combat begins, when initiative is set, when HP changes, when conditions are applied or removed, and when combat ends. This keeps the session state accurate for mid-session resume.",
+  "name": "update_scene_context",
+  "description": "Update the current scene context note. Call this at the end of any turn where the scene state has changed meaningfully — combat begins or progresses, the party moves to a new location, a significant event alters the situation. This keeps session_state current for mid-session resume. Write a compact plain-text note describing the current situation; it replaces the previous note entirely.",
   "input_schema": {
     "type": "object",
     "properties": {
-      "action": {
+      "context": {
         "type": "string",
-        "enum": ["start_combat", "end_combat", "set_initiative", "update_hp", "set_condition", "clear_condition", "next_round"],
-        "description": "The type of combat state change"
-      },
-      "combatantId": {
-        "type": "string",
-        "description": "ID of the affected combatant (required for all actions except start_combat, end_combat, next_round)"
-      },
-      "value": {
-        "description": "The new value: HP integer for update_hp, condition string for set/clear_condition, initiative integer for set_initiative"
-      },
-      "combatants": {
-        "type": "array",
-        "description": "Full combatant list for start_combat only",
-        "items": {
-          "type": "object",
-          "properties": {
-            "id": { "type": "string" },
-            "name": { "type": "string" },
-            "maxHp": { "type": "integer" },
-            "currentHp": { "type": "integer" },
-            "isNpc": { "type": "boolean" },
-            "npcAgentId": { "type": "string" }
-          }
-        }
+        "description": "Current scene state as a compact plain-text note. Include whatever is relevant for your game system: who is present, rough status of combatants if in combat, current location, any urgent conditions. Max 200 words. Example: 'In combat, round 2. Party in the great hall. Thomas badly wounded, Conrad behind pillar. Three bandits standing, one down. Bandit leader (Rogan) threatening to kill hostage.'"
       }
     },
-    "required": ["action"]
+    "required": ["context"]
   }
 }
 
-interface UpdateCombatOutput {
-  combatState: CombatState;   // full updated state
+interface UpdateSceneContextOutput {
+  acknowledged: true;
 }
 ```
 
-The coordinator applies the update to `session_state.combatState` immediately and returns the full updated `CombatState`. The GM does not need to track HP or initiative itself — it calls `update_combat` after each mechanically significant event and the coordinator owns the state.
+The coordinator writes the `context` string to `session_state.sceneContext`. This replaces the previous value — it is not appended. The GM is the sole author of scene context; the coordinator stores it verbatim.
 
-**When to call:**
-
-- `start_combat`: when combat begins; provide initial `combatants` array
-- `set_initiative`: once per combatant after rolling initiative
-- `update_hp`: after each damage or healing roll
-- `set_condition` / `clear_condition`: when a status effect is applied or removed
-- `next_round`: at the start of each new combat round
-- `end_combat`: when combat resolves
-
-#### Combatant Identity Convention
-
-Every combatant needs a stable `id` that the GM uses consistently across all `update_combat` calls. Use these conventions:
-
-| Combatant type | ID format | Example |
-| --- | --- | --- |
-| Player character | Wiki page title (normalised) | `thomas-paladin` |
-| Named NPC with agent | `npcId` from `spawn_npc` | `burne` |
-| Named NPC without agent | normalised name | `lareth` |
-| Unnamed identical enemies | `{type}-{n}` (1-indexed, assigned at `start_combat`) | `goblin-1`, `goblin-2`, `goblin-3` |
-| Enemy group acting as one | `{type}-group` | `orc-group` |
-| Summoned / conjured creature | `summoned-{type}-{turn}` | `summoned-wolf-14` |
-
-The GM assigns IDs in the `combatants` array at `start_combat` and uses them consistently until `end_combat`. IDs do not persist across combat encounters — they are scoped to a single `CombatState`. If the same goblin type appears in two separate combats, numbering restarts at 1.
-
-The GM's system prompt should remind it to assign descriptive IDs at combat start: *"When starting combat, assign each combatant a stable id following the convention: PCs use their name, named NPCs use their npc_id, groups of identical enemies use type-1, type-2 etc."*
+`update_scene_context` is system-agnostic. The GM writes whatever is meaningful for the current game system in whatever format is useful. There is no schema validation on the content.
 
 ---
 
 ### 5.1 GM Agent
 
 #### Role
-
-Primary player-facing agent. All narrative output, scene and combat management, tool call orchestration.
+Primary player-facing agent. All narrative output, scene management, tool call orchestration.
 
 #### Instantiation
-
 Once per session. System prompt assembled from:
-
 1. `prompts/gm-base.txt`
 2. Rules summary (Rules Agent, session start)
 3. World context block (from `wikiIndex.sessionBriefing()` — includes PC stats and current situation)
@@ -654,13 +602,8 @@ Maintain internal consistency with established campaign facts.
 ## Mechanical Authority
 You are the sole authority for all mechanical resolution during the session.
 The Rules Agent advises you on what the rules say — you decide how to apply
-them to the specific situation and execute the outcome.
-
-For combat and all mechanical resolution:
-- You call roll_dice for every outcome that requires it
-- You apply the rules to the specific situation using your judgment
-- You update combat state via update_combat after each mechanical event
-- Your ruling stands for the remainder of the session
+them to the specific situation and execute the outcome. Your ruling stands
+for the remainder of the session.
 
 When query_rules returns a gap or ambiguity:
 - Make a fair ruling immediately using the spirit of the game system
@@ -713,17 +656,12 @@ The response will be "found" (clear rule), "ambiguous" (competing interpretation
 or "gap" (rules documents don't cover this). In all cases you make the final
 ruling and continue play. Gaps and ambiguities are recorded automatically.
 
-update_combat
-Call this to keep combat state accurate whenever: combat begins or ends,
-initiative is set for a combatant, HP changes after damage or healing,
-conditions are applied or removed, or a new round starts. Always call
-update_combat after resolving combat mechanics — do not track HP or initiative
-yourself.
-
-When starting combat, assign each combatant a stable id in the combatants
-array: PCs use their name (e.g. "thomas"), named NPCs use their npcId,
-groups of identical enemies use type-1/type-2 etc. (e.g. "goblin-1",
-"goblin-2"). Use these ids consistently for all subsequent update_combat calls.
+update_scene_context
+Call this at the end of any turn where the scene state has changed meaningfully.
+Write a compact plain-text note (max 200 words) describing the current situation
+in whatever terms are relevant to your game system. This is used to re-establish
+the scene if the session is interrupted and resumed. Replace the previous note
+entirely each time — do not append.
 
 spawn_npc
 Use this the first time an NPC appears if ANY of the following are true:
@@ -778,7 +716,6 @@ Before every `TurnResponse` is returned to the player, the coordinator runs a li
 This matches `[GM ONLY:` followed by any characters that are not `]`, up to and including the closing `]`. It is conservative by design: a malformed tag with no closing `]` will not match and therefore will not strip output — the failure mode is a missed strip rather than destroyed content. Missing strips are logged as warnings; destroyed output would be a worse outcome.
 
 If a match is found:
-
 1. Remove all matched substrings from the output.
 2. Log the full original text and the matched strings for operator review.
 3. Return the sanitised output.
@@ -790,7 +727,6 @@ The same regex and procedure applies to all string fields in the `SessionWriteup
 ### 5.2 NPC Agent
 
 #### Role
-
 Voices a single named NPC or coherent group within a session.
 
 #### Memory Model
@@ -805,7 +741,6 @@ Voices a single named NPC or coherent group within a session.
 After each `query_npc` response, the coordinator sends a consolidation prompt to the NPC Agent and expects a structured JSON response:
 
 **Consolidation prompt:**
-
 ```
 A scene just concluded. Summarise only if something meaningful happened — 
 a significant exchange, new information learned, a relationship shift, or 
@@ -865,7 +800,7 @@ interface NpcContext {
 The coordinator builds `NpcContext` by parsing the NPC's wiki page. The following table defines the exact mapping from wiki content to `NpcContext` fields:
 
 | `NpcContext` field | Source |
-| --- | --- |
+|---|---|
 | `name` | `frontmatter.name` (fallback: page title) |
 | `role` | `frontmatter.npc_scope` + body section `## Role` |
 | `trueAllegiance` | `frontmatter.allegiance_true` (gm_only) |
@@ -932,11 +867,9 @@ On `npc_retire`: final memory consolidation prompt; `npc_memories` row inserted;
 ### 5.3 Rules Agent
 
 #### Role
-
 The Rules Agent is **advisory only**. It provides the GM with what the rules say; the GM decides how to apply them to the specific fictional situation and executes all mechanical resolution. The GM's in-session ruling is always final — the Rules Agent never overrides or revises a GM decision already in play.
 
 The Rules Agent answers three types of queries:
-
 - **Found:** the rules documents contain a clear answer. Returns `ruling: "found"` with the relevant text and section citation.
 - **Ambiguous:** the rules exist but are unclear or contradictory. Returns `ruling: "ambiguous"` with the competing interpretations and the most widely accepted one.
 - **Gap:** the rules documents do not cover this situation at all. Returns `ruling: "gap"` with a description of what is missing. This may mean the rules documents are incomplete, or the situation is genuinely outside the scope of the written rules.
@@ -946,10 +879,9 @@ For `"gap"` and `"ambiguous"` responses the coordinator automatically records a 
 **Mid-session consistency:** if the GM has already ruled on something and a later `query_rules` response conflicts with that ruling, the GM continues applying its earlier ruling for the rest of the session. The GM Agent's own session history is sufficient context for this — no special mechanism is needed beyond the GM being instructed to maintain consistency.
 
 #### Instantiation
+Once per campaign (shared across campaigns using the same game system). Rules `.md` files from `data/rules/{gameSystemSlug}/` where `gameSystemSlug` is derived from `campaign.gameSystem` by lowercasing and replacing spaces and special characters with hyphens (e.g. `"AD&D 1st Edition"` → `ad-d-1st-edition`, `"Pathfinder 2e"` → `pathfinder-2e`). The game system and any specific interpretive guidance are provided via campaign config (`campaign.gameSystem` and `campaign.rulesInstructions`).
 
-Once per campaign. Rules `.md` files from `data/rules/{campaignId}/`. The game system and any specific interpretive guidance are provided via campaign config (`campaign.rulesSystem` and `campaign.rulesInstructions`).
-
-**Loading:** Concatenate all `.md` files. If estimated tokens &lt; `rulesContextLimit` (default: 80,000): full text in system prompt. If over: chunk at \~1,500 tokens, embed, in-memory vector index (`vectra` / `chromadb`), retrieve top-5 per query.
+**Loading:** Concatenate all `.md` files. If estimated tokens < `rulesContextLimit` (default: 80,000): full text in system prompt. If over: chunk at ~1,500 tokens, embed, in-memory vector index (`vectra` / `chromadb`), retrieve top-5 per query.
 
 #### System Prompt
 
@@ -995,7 +927,6 @@ This method encodes the session-start retrieval sequence. It is called directly 
 interface SessionBriefingInput {
   campaignId: string;
   statePagePath: string;    // from campaign config e.g. "Wiki/State/Current-Session"
-  pcStatFields: Record<string, string>;  // from campaign config
 }
 
 interface SessionBriefing {
@@ -1018,14 +949,13 @@ interface SessionBriefing {
 interface PcSnapshot {
   name: string;
   wikiPath: string;
-  fields: Record<string, unknown>;  // raw frontmatter values keyed by pcStatFields names
+  frontmatter: Record<string, unknown>;  // full PC page frontmatter, as-is
 }
 ```
 
 **Retrieval sequence:**
-
 1. Load state page (`statePagePath`).
-2. For each PC linked from state page: load PC page, extract frontmatter fields listed in `pcStatFields`.
+2. For each PC linked from state page: load PC page, capture full frontmatter as-is.
 3. For each active thread linked from state page: load conspiracy/quest page (`linkDepth: 0`).
 4. Load last session page linked from state page (`linkDepth: 0`).
 5. Load current location page linked from state page; collect its linked NPCs as `suggestedPrewarms`.
@@ -1035,7 +965,7 @@ The coordinator formats `SessionBriefing` into the `{world_context}` block injec
 **Failure modes:** `sessionBriefing()` never throws. Missing linked pages are handled gracefully:
 
 | Missing page | Behaviour |
-| --- | --- |
+|---|---|
 | State page itself (`statePagePath` not found) | Return minimal `SessionBriefing` with all fields empty; log error. GM is notified via `{world_context}`: `"[Warning: state page not found at {statePagePath} — operator must create it]"`. Session proceeds. |
 | PC page linked from state | Include PC name in `partyMembers` with `fields: {}` and `wikiPath` set; log warning. GM sees: `"{pcName} [wiki page missing — stats unavailable]"` in world context. |
 | Location page linked from state | Set `currentLocation` to a stub `WikiPage` with `title` from the link text, empty `content`; log warning. `suggestedPrewarms` will be empty. |
@@ -1044,7 +974,7 @@ The coordinator formats `SessionBriefing` into the `{world_context}` block injec
 
 ### 6.1 Index Structure
 
-The entire wiki is held in a single **in-memory page map** loaded at startup and rebuilt on reindex. At \~60 pages this is trivially small. It is the sole data structure — there is no SQLite table for wiki pages and no FTS5 index.
+The entire wiki is held in a single **in-memory page map** loaded at startup and rebuilt on reindex. At ~60 pages this is trivially small. It is the sole data structure — there is no SQLite table for wiki pages and no FTS5 index.
 
 ```typescript
 interface IndexedPage {
@@ -1087,7 +1017,7 @@ Alias keys are registered as additional map entries pointing to the same `Indexe
 **Relevance filter:**
 
 | Source type | Allowed follow targets |
-| --- | --- |
+|---|---|
 | `entity: npc` | `entity: faction`, `entity: location`, `entity: pc` |
 | `entity: pc` | `entity: faction`, `entity: location`, `knowledge: conspiracy` |
 | `entity: location` | `entity: faction`, `entity: npc`, `entity: pc` |
@@ -1101,7 +1031,7 @@ Alias keys are registered as additional map entries pointing to the same `Indexe
 
 **De-duplication:** pages reachable via multiple paths included once.
 
-`gm_only` **propagation:** `gm_only: true` pages are included in results — agents need the content. The `gmOnly` flag on the returned `WikiPage` signals to the GM Agent not to reproduce it in player output.
+**`gm_only` propagation:** `gm_only: true` pages are included in results — agents need the content. The `gmOnly` flag on the returned `WikiPage` signals to the GM Agent not to reproduce it in player output.
 
 ### 6.4 Search Modes (combinable, AND logic)
 
@@ -1122,8 +1052,8 @@ When multiple modes are combined, the result set is the intersection (AND) of al
 
 ### 6.5 Reindex
 
-- **Startup:** full build. Scan vault directory, parse all `.md` files, populate page map. Expected &lt; 1s for \~60 pages.
-- **On API call (**`POST /campaigns/{id}/wiki/reindex`**):** full rebuild, atomic swap — build a new map, then replace the old one in a single assignment.
+- **Startup:** full build. Scan vault directory, parse all `.md` files, populate page map. Expected < 1s for ~60 pages.
+- **On API call (`POST /campaigns/{id}/wiki/reindex`):** full rebuild, atomic swap — build a new map, then replace the old one in a single assignment.
 - **Incremental reindex (optional):** track `lastModified` mtimes; only re-parse files that have changed since the last build.
 - **File watcher (optional):** `chokidar` (Node.js) / `watchdog` (Python) to trigger reindex automatically on vault file changes. Manual API trigger sufficient for v1.
 
@@ -1235,10 +1165,9 @@ See the Raw Transcript at the turn noted to read the GM's ruling.)*
 
 ## Wiki/State/Current-Session.md
 *(Overwrite this file in Obsidian with the block below before the next session)*
+
 ```
-
 {pre-formatted state block matching the campaign's state page schema}
-
 ```
 
 ---
@@ -1269,7 +1198,7 @@ Compiled deterministically by the coordinator — no additional LLM call:
 2. `npc_memories` (current session, `incorporated=false`) — NPC memory bullets including emergent NPCs
 3. `dice_rolls` (current session, `secret=false`)
 4. `turns` (current session)
-5. PC frontmatter snapshot from `session_state.pcStateJson`
+5. PC frontmatter snapshot from `session_state.pcStateJson` (full frontmatter as-is, used to populate `statePageTemplate` variables)
 6. `session_state.pendingOperatorItems` — drives the "Items Requiring Operator Attention" section
 
 ### 7.3 Configuration
@@ -1337,9 +1266,9 @@ interface LLMProvider {
 
 ### 8.2 Implementations
 
-`AnthropicProvider`**:** Messages API. System prompt as top-level `system` parameter. Tools in Anthropic native format.
+**`AnthropicProvider`:** Messages API. System prompt as top-level `system` parameter. Tools in Anthropic native format.
 
-`OpenAIProvider`**:** Chat Completions API. System prompt as `{ role: "system" }` message. Tools in OpenAI `functions`/`tools` format.
+**`OpenAIProvider`:** Chat Completions API. System prompt as `{ role: "system" }` message. Tools in OpenAI `functions`/`tools` format.
 
 Both normalise provider-specific response formats into the shared `LLMResponse` interface.
 
@@ -1348,7 +1277,7 @@ Both normalise provider-specific response formats into the shared `LLMResponse` 
 The key differences an implementor must handle when normalising between providers. Get these wrong and tool calls fail silently.
 
 | Concern | Anthropic | OpenAI |
-| --- | --- | --- |
+|---|---|---|
 | System prompt | Top-level `system` field on request | `{ role: "system", content: "..." }` as first message |
 | Tool definition field | `input_schema` (JSON Schema object) | `parameters` (JSON Schema object) |
 | Tool call in response | `content` array contains `{ type: "tool_use", id, name, input }` blocks | `tool_calls` array on message: `[{ id, type: "function", function: { name, arguments } }]` |
@@ -1385,14 +1314,13 @@ CREATE TABLE campaigns (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   setting TEXT,
-  rules_system TEXT NOT NULL,
+  rules_system TEXT NOT NULL,    -- slugified to derive data/rules/{slug}/ path
   created_at TEXT NOT NULL,
   config_json TEXT NOT NULL
   -- config_json includes:
   --   vaultPath: string
   --   statePagePath: string       (e.g. "Wiki/State/Current-Session")
   --   statePageTemplate: string   ({field} substitution template; see CampaignConfig in §14)
-  --   pcStatFields: object        (frontmatter field name mappings for PC stats)
   --   sessionInstructions: string
   --   rulesInstructions: string
 );
@@ -1414,8 +1342,7 @@ CREATE TABLE session_state (
   session_id TEXT PRIMARY KEY REFERENCES sessions(id),
   gm_history_json TEXT NOT NULL,
   active_npcs_json TEXT NOT NULL,   -- map of npcId → NpcAgentState (includes allowedWikiPaths)
-  combat_state_json TEXT,
-  scene_description TEXT,
+  scene_context TEXT NOT NULL DEFAULT '',  -- freeform GM note on current situation
   turn_count INTEGER NOT NULL DEFAULT 0,
   pc_state_json TEXT NOT NULL DEFAULT '{}',              -- PC frontmatter snapshot from session start
   pending_operator_items_json TEXT NOT NULL DEFAULT '[]', -- wiki pages needed + rules gaps/contradictions
@@ -1470,8 +1397,10 @@ CREATE TABLE dice_rolls (
   created_at TEXT NOT NULL
 );
 
--- Rules documents are loaded from disk at data/rules/{campaignId}/*.md
--- They are NOT stored in SQLite. The data/rules/ directory is the sole source of truth.
+-- Rules documents are loaded from disk at data/rules/{gameSystemSlug}/*.md
+-- Slug derived from campaign.gameSystem: lowercase, spaces/special chars → hyphens.
+-- Multiple campaigns sharing a game system use the same rules directory.
+-- NOT stored in SQLite. The data/rules/ directory is the sole source of truth.
 -- The Rules Agent reads these files directly at instantiation.
 ```
 
@@ -1508,7 +1437,7 @@ POST /sessions   Body: { campaignId, sessionInstructions? }
 1.  Create Session record (status='active').
 2.  Trigger wiki reindex for this campaign's vault.
 3.  Coordinator calls `wikiIndex.sessionBriefing()` — deterministic retrieval
-    of state page, PC pages (stats extracted from configured pcStatFields),
+    of state page, PC pages (full frontmatter captured as-is),
     active threads, last session page, and suggested NPC prewarms.
     Result formatted into {world_context} for GM system prompt.
 4.  Rules Agent generates rules summary (max 800 words).
@@ -1533,7 +1462,7 @@ POST /sessions/{id}/resume
     - Fresh wiki content loaded for each NPC.
     - allowedWikiPaths restored from NpcAgentState.
     - Current-session npc_memories (incorporated=false) appended as [This Session].
-5.  GM sent: "The session is resuming. Briefly re-establish the scene."
+5.  GM sent: "The session is resuming. The current scene context is: {sceneContext}. Briefly re-establish the scene for the player."
 6.  Re-orientation response returned to player.
 ```
 
@@ -1597,30 +1526,30 @@ Single Bearer token. All endpoints except `GET /health` require `Authorization: 
 ### Endpoints
 
 #### Campaigns
-
 ```
 POST   /campaigns
-       Body: { name, setting?, rulesSystem, vaultPath, statePagePath,
-               statePageTemplate, pcStatFields, sessionInstructions?,
+       Body: { name, setting?, gameSystem, vaultPath, statePagePath,
+               statePageTemplate, partyLineTemplate, sessionInstructions?,
                rulesInstructions? }
-       Rules documents are loaded from disk at data/rules/{campaignId}/
+       Rules documents are loaded from disk at data/rules/{gameSystemSlug}/
+       where gameSystemSlug = gameSystem.toLowerCase().replace(/[^a-z0-9]+/g, '-')
        Place .md files there before starting the first session.
+       Multiple campaigns sharing a gameSystem share the same rules directory.
 
 GET    /campaigns
 GET    /campaigns/{id}
 PATCH  /campaigns/{id}
 DELETE /campaigns/{id}
 
-POST   /campaigns/{id}/rules/reload   Rescan data/rules/{campaignId}/ and reload Rules Agent
+POST   /campaigns/{id}/rules/reload   Rescan data/rules/{gameSystemSlug}/ and reload Rules Agent
                                       Note: takes effect at next session start only.
                                       If called during an active session, the active Rules Agent
                                       is not modified — a warning is logged and the response
                                       body includes { "activeSessionWarning": true }.
-GET    /campaigns/{id}/rules           List .md files currently in data/rules/{campaignId}/
+GET    /campaigns/{id}/rules           List .md files currently in data/rules/{gameSystemSlug}/
 ```
 
 #### Sessions
-
 ```
 POST   /sessions                Body: { campaignId, sessionInstructions? }
 GET    /sessions/{id}
@@ -1636,7 +1565,6 @@ GET    /sessions/{id}/rolls
 ```
 
 #### Wiki
-
 ```
 GET    /campaigns/{id}/wiki/search
        ?q=text&entityType=npc&domain=conspiracy&namespace=Wiki/NPCs&status=alive
@@ -1651,7 +1579,6 @@ GET    /campaigns/{id}/npcs/{nid}
 ```
 
 #### Utilities
-
 ```
 GET    /health
        Response: { status, campaigns: number,
@@ -1704,8 +1631,7 @@ interface SessionState {
   campaignId: string;
   gmHistory: LLMMessage[];
   activeNpcs: Record<string, NpcAgentState>;
-  combatState: CombatState | null;
-  lastSceneDescription: string;
+  sceneContext: string;          // freeform GM note, updated by update_scene_context tool
   turnCount: number;
   pcStateJson: Record<string, PcSnapshot>;
   pendingOperatorItems: PendingOperatorItem[];  // accumulates through session, surfaces in recap
@@ -1734,7 +1660,7 @@ interface PendingRuling {
 interface PcSnapshot {
   name: string;
   wikiPath: string;
-  fields: Record<string, unknown>;  // raw frontmatter values as configured in pcStatFields
+  frontmatter: Record<string, unknown>;  // full PC page frontmatter, as-is
 }
 
 interface NpcAgentState {
@@ -1743,30 +1669,6 @@ interface NpcAgentState {
   history: LLMMessage[];
   systemPrompt: string;
   allowedWikiPaths: string[];   // paths this NPC may query_wiki
-}
-
-interface CombatState {
-  inCombat: boolean;
-  round: number;
-  initiativeOrder: InitiativeEntry[];
-  combatants: Combatant[];
-}
-
-interface InitiativeEntry {
-  combatantId: string;
-  name: string;
-  initiative: number;
-  isPlayer: boolean;
-}
-
-interface Combatant {
-  id: string;
-  name: string;
-  maxHp: number;
-  currentHp: number;
-  conditions: string[];
-  isNpc: boolean;
-  npcAgentId?: string;
 }
 ```
 
@@ -1886,9 +1788,9 @@ ttrpg-gm/
 │   └── types/
 │       └── index.ts
 ├── data/
-│   ├── campaigns/
-│   │   └── {campaignId}/
-│   │       └── rules/          # .md rules documents
+│   ├── rules/
+│   │   └── {gameSystemSlug}/   # shared across all campaigns using this system
+│   │       └── *.md            # e.g. data/rules/ad-d-1st-edition/phb.md
 │   └── db/
 │       └── {campaignId}.sqlite
 ├── tests/
@@ -1999,31 +1901,34 @@ When creating a campaign via `POST /campaigns`, the following fields are stored 
 
 ```typescript
 interface CampaignConfig {
-  vaultPath: string;             // absolute path to Obsidian vault
-  statePagePath: string;         // relative path to state page e.g. "Wiki/State/Current-Session"
-  statePageTemplate: string;     // template for state block generation in recap
-                                 // Uses {field} substitution. Available variables:
-                                 // {partyLines}  — one line per PC: "- [[{wikiPath}]] ({class} {level}) — {currentHp}/{maxHp} HP, AC {ac}"
-                                 // {location}    — wikilink to end-of-session location
-                                 // {situation}   — one-sentence situation summary
-                                 // {threads}     — bullet list of active conspiracy wikilinks
-                                 // {lastSession} — wikilink to last session page
+  vaultPath: string;
+  statePagePath: string;
+  statePageTemplate: string;     // {field} substitution template for the state page block in recap.
+                                 // Top-level variables:
+                                 //   {partyLines} — one formatted line per PC, built by iterating
+                                 //                  pcStateJson entries. Within partyLines, any
+                                 //                  PC frontmatter field can be referenced as
+                                 //                  {fieldName} e.g. {hp_current}, {level}, {class}.
+                                 //                  The operator defines the per-PC line format in
+                                 //                  a companion field: partyLineTemplate.
+                                 //   {location}   — wikilink to end-of-session location
+                                 //   {situation}  — one-sentence situation from SessionWriteup
+                                 //   {threads}    — bullet list of active thread wikilinks
+                                 //   {lastSession}— wikilink to last session page
                                  //
-                                 // Example value for the reference campaign:
-                                 // "Party:\n{partyLines}\n\nLocation: {location}\n\nSituation: {situation}\n\nActive Threads:\n{threads}\n\nLast Session: {lastSession}"
-  pcStatFields: {                // maps generic names to actual frontmatter field names
-    currentHp: string;           // e.g. "hp_current"
-    maxHp: string;               // e.g. "hp_max"
-    armourClass: string;         // e.g. "ac"
-    combatStat: string;          // e.g. "thac0" for AD&D, "attack_bonus" for d20 systems
-    level: string;               // e.g. "level"
-    xpCurrent?: string;          // optional
-    xpNextLevel?: string;        // optional
-  };
-  gameSystem: string;            // e.g. "AD&D 1st Edition", "OSE", "Pathfinder 2e"
-  setting: string;               // e.g. "World of Greyhawk, 576 CY"
+                                 // Example for AD&D:
+                                 // statePageTemplate: "Party:\n{partyLines}\n\nLocation: {location}\n\nSituation: {situation}\n\nActive Threads:\n{threads}\n\nLast Session: {lastSession}"
+                                 // partyLineTemplate: "- [[{wikiPath}]] ({class} {level}) — {hp_current}/{hp_max} HP, AC {ac}"
+                                 //
+                                 // Example for Ironsworn:
+                                 // partyLineTemplate: "- [[{wikiPath}]] — Health {health}, Spirit {spirit}, Supply {supply}"
+  partyLineTemplate: string;     // per-PC line format used to build {partyLines}
+                                 // any PC frontmatter field usable as {fieldName}
+                                 // must include {wikiPath} to generate correct wikilinks
+  gameSystem: string;
+  setting: string;
   sessionInstructions?: string;
-  rulesInstructions?: string;    // system-specific guidance for the Rules Agent
+  rulesInstructions?: string;
 }
 ```
 
@@ -2032,14 +1937,12 @@ interface CampaignConfig {
 ## 15. Error Handling & Resilience
 
 ### LLM Failures
-
 - Exponential backoff with jitter, max 3 retries.
 - HTTP 429: respect `Retry-After`, default 30s.
 - Timeout / 5xx: retry 3×, surface error.
 - Mid-turn failure: `session_state` from last completed turn intact. Player retries.
 
 ### Tool Call Failures
-
 - `roll_dice` failure: fallback to `Math.random()`, log as non-cryptographic, continue.
 - `query_wiki` failure: return empty `WikiQueryOutput` with `warning` field. Agent proceeds without wiki data.
 - NPC `query_wiki` outside allowed scope: return empty result silently. Log the attempt.
@@ -2050,7 +1953,6 @@ interface CampaignConfig {
 - Tool call limit hit: inject limit message with `tools: []`, GM produces final response.
 
 ### gm_only Output Guard
-
 - Apply `/\[GM ONLY:[^\]]*\]/g` to all player-facing output before returning `TurnResponse`.
 - Log leakage events with full original text and matched strings for operator review.
 - Apply same regex to `SessionWriteup` string fields before storage.
@@ -2058,32 +1960,26 @@ interface CampaignConfig {
 - See §5.1 for full specification.
 
 ### Session State
-
 - `session_state` overwritten every turn — crash loses at most one turn.
 - On resume: load `session_state`. If missing, session cannot be resumed; start a new one.
 - Course corrections handled conversationally, not mechanically.
 
 ### sessionBriefing Failures
-
 - Missing linked pages produce partial briefings with `[wiki page missing]` markers rather than errors. See §6.0 for per-case behaviour.
 - State page missing: session proceeds with empty world context; GM is notified via system message.
 
 ### Rules Corpus Reload
-
 - Reload during active session: no-op on the active Rules Agent; log warning; response includes `activeSessionWarning: true`. Takes effect at next session start.
 
 ### Malformed SessionWriteup JSON
-
 - Retry with clarification prompt, max 2×. Log raw text. Generate partial recap from parseable fields. Raw writeup always available via `GET /sessions/{id}/writeup`.
 
 ### Wiki Index
-
 - Single file parse error: log and skip; index all other files normally.
 - Vault path not found: log; all wiki queries return empty results. System degrades without crashing.
 - Reindex during active session: atomic map swap — in-flight queries complete against old map; new queries use new map.
 
 ### Validation
-
 - `zod` (TypeScript) or `pydantic` (Python) on all API inputs.
 - Invalid input → `400` with field-level error details.
 
@@ -2091,24 +1987,24 @@ interface CampaignConfig {
 
 ## 16. Implementation Order
 
- 1. **LLM Provider abstraction** — both providers; smoke-test with a tool call roundtrip; verify normalisation table (§8.3) against both provider APIs before proceeding.
- 2. **Dice Roller** — all notation variants; cryptographic path verification.
- 3. **Wiki Parser** — frontmatter parsing including `entity-type`, `domain`, `gm_only`, `confidence`, status field resolution; link extraction; test against fixture pages.
- 4. **Wiki Index** — in-memory page map; all filter dimensions; title lookup with scoring; in-memory search modes; test with a fixture vault.
- 5. **Link Resolver** — relevance filter table; depth cap; page budget; NPC scope enforcement; `gm_only` propagation.
- 6. **Persistence Layer** — full schema; all repositories; in-memory SQLite unit tests.
- 7. **Recap Generator** — Markdown assembly including state page block, operator items section; test with fixture data including emergent NPCs and rules gaps.
- 8. **Rules Agent** — `.md` file loading; session-start summary; `found`/`ambiguous`/`gap` response types; verify coordinator records `PendingRuling` on non-`found` responses.
- 9. **Wiki Index** `sessionBriefing()` — implement retrieval sequence; test all failure modes (missing state page, missing PC page, missing location, missing thread, missing last session); verify partial briefings with markers.
+1. **LLM Provider abstraction** — both providers; smoke-test with a tool call roundtrip; verify normalisation table (§8.3) against both provider APIs before proceeding.
+2. **Dice Roller** — all notation variants; cryptographic path verification.
+3. **Wiki Parser** — frontmatter parsing including `entity-type`, `domain`, `gm_only`, `confidence`, status field resolution; link extraction; test against fixture pages.
+4. **Wiki Index** — in-memory page map; all filter dimensions; title lookup with scoring; in-memory search modes; test with a fixture vault.
+5. **Link Resolver** — relevance filter table; depth cap; page budget; NPC scope enforcement; `gm_only` propagation.
+6. **Persistence Layer** — full schema; all repositories; in-memory SQLite unit tests.
+7. **Recap Generator** — Markdown assembly including state page block, operator items section; test with fixture data including emergent NPCs and rules gaps.
+8. **Rules Agent** — `.md` file loading; session-start summary; `found`/`ambiguous`/`gap` response types; verify coordinator records `PendingRuling` on non-`found` responses.
+9. **Wiki Index `sessionBriefing()`** — implement retrieval sequence; test all failure modes (missing state page, missing PC page, missing location, missing thread, missing last session); verify partial briefings with markers.
 10. **NPC Agent** — wiki-only spawn; `allowedWikiPaths`; within-session memory accumulation; re-spawn with current memories.
 11. **NPC memory lifecycle test** — spawn → interact → consolidate → session end (retire first) → incorporated → new session → wiki-only spawn.
 12. **NPC wiki scope test** — verify coordinator restricts NPC `query_wiki` calls to `allowedWikiPaths`.
-13. **GM Agent** — scene generation; `gm_only` handling; all tools; combatant ID convention; `gm_only` output guard (strip `[GM ONLY:` tags); verify GM synthesises multi-page answers.
-14. **Session Coordinator** — full tool dispatch loop; `maxNpcAgentsPerTurn` enforcement; `maxToolCallsPerTurn` with hard `tools:[]` retry; `max_tokens` handling; NPC scope enforcement; `update_combat` serial execution; player turn integration test.
+13. **GM Agent** — scene generation; `gm_only` handling; all tools including `update_scene_context`; `gm_only` output guard; verify GM synthesises multi-page answers.
+14. **Session Coordinator** — full tool dispatch loop; `maxNpcAgentsPerTurn` enforcement; `maxToolCallsPerTurn` with hard `tools:[]` retry; `max_tokens` handling; NPC scope enforcement; player turn integration test.
 15. **REST API** — auth middleware; all endpoints; `activeSessionWarning` on mid-session rules reload; error responses.
 16. **Session lifecycle integration test** — full start→turns→resume→end; verify correct session end order (retire → recap → mark incorporated); verify recap operator items section.
 17. **History summarisation** — GM sliding window; test beyond `gmHistoryWindowSize`.
-18. **Rules vector retrieval (optional)** — activate when corpus &gt; `rulesContextLimit`.
+18. **Rules vector retrieval (optional)** — activate when corpus > `rulesContextLimit`.
 
 ---
 
@@ -2119,7 +2015,7 @@ This section documents the Obsidian vault schema that the Wiki Index must correc
 ### Namespace Structure
 
 | Namespace | Contains | `type` | Sub-type field |
-| --- | --- | --- | --- |
+|---|---|---|---|
 | `Wiki/Locations` | Places: villages, dungeons, regions, buildings | `entity` | `entity-type: location` |
 | `Wiki/NPCs` | Named characters the party has met or heard of | `entity` | `entity-type: npc` |
 | `Wiki/PCs` | Player characters, active and retired | `entity` | `entity-type: pc` |
@@ -2133,15 +2029,23 @@ This section documents the Obsidian vault schema that the Wiki Index must correc
 
 ### Key Frontmatter Fields
 
-**All entity pages:**`type: entity`, `entity-type`, `name`, `status`, `source`, `confidence`, `created`, `updated`
+**All entity pages:**
+`type: entity`, `entity-type`, `name`, `status`, `source`, `confidence`, `created`, `updated`
 
-**NPC pages additionally:**`npc_status`, `npc_scope` (world/regional/local), `allegiance_known`, `allegiance_true` (gm_only), `faction`, `first_session`, `gm_only: true` when allegiance_true differs
+**NPC pages additionally:**
+`npc_status`, `npc_scope` (world/regional/local), `allegiance_known`, `allegiance_true` (gm_only), `faction`, `first_session`, `gm_only: true` when allegiance_true differs
 
-**PC pages additionally:**`player`, `race`, `class`, `level`, `alignment`, `hp_current`, `hp_max`, `ac`, combat stat (system-specific), ability scores, `xp_current`, `xp_next_level`, `pc_status`, `last_location`
+**PC pages additionally:**
+`player`, `race`, `class`, `level`, `alignment`, `hp_current`, `hp_max`, `ac`, combat stat (system-specific), ability scores, `xp_current`, `xp_next_level`, `pc_status`, `last_location`
 
-**Session pages (**`type: project`**):**`session_number`, `date_played`, `campaign_date`, `party_level`, `primary_location`Sections: Summary, Narrative, Key Events, World State Changes, Open Threads, Party Status at End
+**Session pages (`type: project`):**
+`session_number`, `date_played`, `campaign_date`, `party_level`, `primary_location`
+Sections: Summary, Narrative, Key Events, World State Changes, Open Threads, Party Status at End
 
-**State page (**`Wiki/State/Current-Session.md`**)**:The single non-append-only page — overwritten by the operator after each session. Contains: party roster with HP/AC/class/level, current location, active threads, last session link. Loaded by `sessionBriefing()` at session start.
+**State page (`Wiki/State/Current-Session.md`):**
+The single non-append-only page — overwritten by the operator after each session.
+Contains: party roster with HP/AC/class/level, current location, active threads, last session link.
+Loaded by `sessionBriefing()` at session start.
 
 ### Visibility Flags
 
@@ -2153,7 +2057,7 @@ This section documents the Obsidian vault schema that the Wiki Index must correc
 ### Confidence Levels
 
 | Level | Meaning |
-| --- | --- |
+|---|---|
 | `canon` | Published source material. Do not contradict without explicit campaign decision. |
 | `established` | Confirmed in play, recorded in a session page. Authoritative. |
 | `inferred` | Logical conclusion. Flag when asserting. |
