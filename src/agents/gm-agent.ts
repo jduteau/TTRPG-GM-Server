@@ -10,6 +10,7 @@ export interface GmAgentOptions {
   gameSystem: string;
   rulesSummary: string;
   worldContext: string;
+  campaignInstructions?: string;
   sessionInstructions?: string;
   maxToolCallsPerTurn?: number;
   maxTokens?: number;
@@ -65,6 +66,7 @@ export class GmAgent extends BaseAgent {
       .replace('{game_system}', options.gameSystem)
       .replace('{rules_summary}', options.rulesSummary)
       .replace('{world_context}', options.worldContext)
+      .replace('{campaign_instructions}', options.campaignInstructions ?? '')
       .replace('{session_instructions}', options.sessionInstructions ?? '');
 
     return template;

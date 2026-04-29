@@ -34,7 +34,7 @@ const CreateCampaignSchema = z.object({
   statePagePath: z.string().min(1),
   statePageTemplate: z.string().min(1),
   partyLineTemplate: z.string().min(1),
-  sessionInstructions: z.string().optional(),
+  campaignInstructions: z.string().optional(),
   rulesInstructions: z.string().optional(),
 });
 
@@ -49,8 +49,7 @@ campaignsRouter.post('/', (req: Request<Record<string, never>>, res: Response, n
       statePagePath: body.statePagePath,
       statePageTemplate: body.statePageTemplate,
       partyLineTemplate: body.partyLineTemplate,
-      setting: body.setting ?? '',
-      sessionInstructions: body.sessionInstructions,
+      campaignInstructions: body.campaignInstructions,
       rulesInstructions: body.rulesInstructions,
     };
     const campaign: Campaign = {
@@ -109,7 +108,7 @@ campaignsRouter.patch('/:id', (req: Request<{ id: string }>, res: Response, next
       body.statePagePath !== undefined ||
       body.statePageTemplate !== undefined ||
       body.partyLineTemplate !== undefined ||
-      body.sessionInstructions !== undefined ||
+      body.campaignInstructions !== undefined ||
       body.rulesInstructions !== undefined;
 
     if (anyConfigChanged) {
@@ -121,8 +120,8 @@ campaignsRouter.patch('/:id', (req: Request<{ id: string }>, res: Response, next
           ? { statePageTemplate: body.statePageTemplate }
           : {}),
         ...(body.partyLineTemplate !== undefined ? { partyLineTemplate: body.partyLineTemplate } : {}),
-        ...(body.sessionInstructions !== undefined
-          ? { sessionInstructions: body.sessionInstructions }
+        ...(body.campaignInstructions !== undefined
+          ? { campaignInstructions: body.campaignInstructions }
           : {}),
         ...(body.rulesInstructions !== undefined
           ? { rulesInstructions: body.rulesInstructions }

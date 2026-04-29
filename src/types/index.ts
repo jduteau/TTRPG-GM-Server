@@ -77,8 +77,7 @@ export interface CampaignConfig {
   statePagePath: string;
   statePageTemplate: string;
   partyLineTemplate: string;
-  setting: string;
-  sessionInstructions?: string;
+  campaignInstructions?: string;
   rulesInstructions?: string;
 }
 

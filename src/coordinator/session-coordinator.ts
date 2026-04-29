@@ -895,7 +895,8 @@ export class SessionCoordinator {
       gameSystem: campaign.rulesSystem,
       rulesSummary,
       worldContext,
-      sessionInstructions: instructions ?? campaign.configJson.sessionInstructions,
+      campaignInstructions: campaign.configJson.campaignInstructions,
+      sessionInstructions: instructions,
       maxToolCallsPerTurn: this.config.session.maxToolCallsPerTurn,
     });
 
@@ -988,7 +989,7 @@ export class SessionCoordinator {
       gameSystem: campaign.rulesSystem,
       rulesSummary,
       worldContext,
-      sessionInstructions: campaign.configJson.sessionInstructions,
+      campaignInstructions: campaign.configJson.campaignInstructions,
       maxToolCallsPerTurn: this.config.session.maxToolCallsPerTurn,
     });
     gmAgent.restoreFromHistory(state.gmHistory);

@@ -15,12 +15,10 @@ CREATE TABLE IF NOT EXISTS campaigns (
   -- config_json includes:
   --   vaultPath: string
   --   statePagePath: string        (e.g. "Wiki/State/Current-Session")
-  --   statePageTemplate: string    ({field} substitution template)
-  --   pcStatFields: object         (frontmatter field name mappings for PC stats)
-  --   gameSystem: string
-  --   setting: string
-  --   sessionInstructions: string  (optional)
-  --   rulesInstructions: string    (optional)
+  --   statePageTemplate: string    ({field} substitution template for recap state page block)
+  --   partyLineTemplate: string    (per-PC line format used inside statePageTemplate)
+  --   campaignInstructions: string (optional — tone, GM behaviour, persistent campaign rules)
+  --   rulesInstructions: string    (optional — interpretive guidance for the Rules Agent)
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
