@@ -8,6 +8,7 @@ import { wikiRouter } from './routes/wiki';
 import { HealthResponse } from '../types';
 import { campaignRepo, wikiIndexes } from './container';
 import { logger } from '../logger';
+import { closeAll } from '../persistence/database';
 
 const app = express();
 
@@ -57,10 +58,22 @@ app.use(errorHandler);
 const PORT = parseInt(process.env['PORT'] ?? '3000', 10);
 
 if (require.main === module) {
-  app.listen(PORT, () => {
-    console.log(`[TTRPG GM Server] Listening on http://localhost:${PORT}`);
-    console.log(`[TTRPG GM Server] Health: http://localhost:${PORT}/api/v1/health`);
+  const server = app.listen(PORT, () => {
+    logger.info(`[TTRPG GM Server] Listening on http://localhost:${PORT}`);
+    logger.info(`[TTRPG GM Server] Health: http://localhost:${PORT}/api/v1/health`);
   });
+
+  const shutdown = (signal: string) => {
+    logger.info(`[TTRPG GM Server] ${signal} received — shutting down`);
+    server.close(() => {
+      closeAll();
+      logger.info('[TTRPG GM Server] Database closed, exiting');
+      process.exit(0);
+    });
+  };
+
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
 }
 
 export { app };
