@@ -6,19 +6,20 @@ PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS campaigns (
-  id         TEXT PRIMARY KEY,
-  name       TEXT NOT NULL,
-  setting    TEXT,
+  id           TEXT PRIMARY KEY,
+  name         TEXT NOT NULL,
   rules_system TEXT NOT NULL,
-  created_at TEXT NOT NULL,
-  config_json TEXT NOT NULL
+  created_at   TEXT NOT NULL,
+  config_json  TEXT NOT NULL
   -- config_json includes:
-  --   vaultPath: string
-  --   statePagePath: string        (e.g. "Wiki/State/Current-Session")
+  --   githubRepo: string           (optional — "owner/repo" for GitHub vault sync)
+  --   githubBranch: string         (optional — branch to sync, defaults to "main")
   --   statePageTemplate: string    ({field} substitution template for recap state page block)
   --   partyLineTemplate: string    (per-PC line format used inside statePageTemplate)
   --   campaignInstructions: string (optional — tone, GM behaviour, persistent campaign rules)
   --   rulesInstructions: string    (optional — interpretive guidance for the Rules Agent)
+  -- statePagePath is always "Wiki/State/Current-Session" (hard-coded)
+  -- vaultPath is always data/vaults/{campaignId}/ (derived from campaign ID)
 );
 
 CREATE TABLE IF NOT EXISTS sessions (

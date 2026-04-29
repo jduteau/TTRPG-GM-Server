@@ -32,7 +32,6 @@ function resolveVaultPath(campaignId: string): string {
 
 const CreateCampaignSchema = z.object({
   name: z.string().min(1),
-  setting: z.string().optional(),
   rulesSystem: z.string().min(1),
   githubRepo: z
     .string()
@@ -66,7 +65,6 @@ campaignsRouter.post('/', (req: Request<Record<string, never>>, res: Response, n
     const campaign: Campaign = {
       id,
       name: body.name,
-      setting: body.setting ?? null,
       rulesSystem: body.rulesSystem,
       createdAt: new Date().toISOString(),
       configJson,
@@ -110,7 +108,6 @@ campaignsRouter.patch('/:id', (req: Request<{ id: string }>, res: Response, next
     // Build partial update for the repo
     const fields: Parameters<typeof campaignRepo.update>[1] = {};
     if (body.name !== undefined) fields.name = body.name;
-    if (body.setting !== undefined) fields.setting = body.setting ?? null;
     if (body.rulesSystem !== undefined) fields.rulesSystem = body.rulesSystem;
 
     // Rebuild configJson from merged state when config fields are patched

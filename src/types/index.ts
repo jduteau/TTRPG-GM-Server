@@ -86,7 +86,6 @@ export interface CampaignConfig {
 export interface Campaign {
   id: string;
   name: string;
-  setting: string | null;
   rulesSystem: string;
   createdAt: string;
   configJson: CampaignConfig;

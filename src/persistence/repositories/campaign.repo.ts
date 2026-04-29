@@ -12,7 +12,6 @@ export interface CampaignRepository {
 interface CampaignRow {
   id: string;
   name: string;
-  setting: string | null;
   rules_system: string;
   created_at: string;
   config_json: string;
@@ -22,7 +21,6 @@ function rowToCampaign(row: CampaignRow): Campaign {
   return {
     id: row.id,
     name: row.name,
-    setting: row.setting,
     rulesSystem: row.rules_system,
     createdAt: row.created_at,
     configJson: JSON.parse(row.config_json) as CampaignConfig,
@@ -44,13 +42,12 @@ export class SqliteCampaignRepository implements CampaignRepository {
   create(campaign: Campaign): void {
     this.db
       .prepare(
-        `INSERT INTO campaigns (id, name, setting, rules_system, created_at, config_json)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO campaigns (id, name, rules_system, created_at, config_json)
+         VALUES (?, ?, ?, ?, ?)`,
       )
       .run(
         campaign.id,
         campaign.name,
-        campaign.setting,
         campaign.rulesSystem,
         campaign.createdAt,
         JSON.stringify(campaign.configJson),
@@ -77,10 +74,6 @@ export class SqliteCampaignRepository implements CampaignRepository {
     if (fields.name !== undefined) {
       sets.push('name = ?');
       values.push(fields.name);
-    }
-    if (fields.setting !== undefined) {
-      sets.push('setting = ?');
-      values.push(fields.setting);
     }
     if (fields.rulesSystem !== undefined) {
       sets.push('rules_system = ?');
