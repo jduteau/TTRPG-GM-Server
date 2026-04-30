@@ -45,12 +45,17 @@ interface HttpError {
 }
 
 function isHttpError(err: unknown): err is HttpError {
-  return (
-    typeof err === 'object' &&
-    err !== null &&
-    'status' in err &&
-    typeof (err as Record<string, unknown>)['status'] === 'number'
-  );
+  if (
+    typeof err !== 'object' ||
+    err === null ||
+    !('status' in err) ||
+    typeof (err as Record<string, unknown>)['status'] !== 'number'
+  ) {
+    return false;
+  }
+  const status = (err as Record<string, unknown>)['status'] as number;
+  // Guard against child_process exit codes (e.g. git's 128) being used as HTTP statuses
+  return status >= 100 && status < 600;
 }
 
 /**

@@ -85,6 +85,7 @@ CREATE TABLE IF NOT EXISTS npcs (
 CREATE TABLE IF NOT EXISTS dice_rolls (
   id         TEXT PRIMARY KEY,
   session_id TEXT NOT NULL REFERENCES sessions(id),
+  turn_id    TEXT REFERENCES turns(id),
   agent_id   TEXT NOT NULL,
   expression TEXT NOT NULL,
   rolls_json TEXT NOT NULL,     -- JSON array of individual die results

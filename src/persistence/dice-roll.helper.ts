@@ -8,11 +8,12 @@ import { DiceRollRecord } from '../types';
 export function insertDiceRoll(db: Database.Database, record: DiceRollRecord): void {
   db.prepare(
     `INSERT INTO dice_rolls
-       (id, session_id, agent_id, expression, rolls_json, modifier, total, reason, secret, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, session_id, turn_id, agent_id, expression, rolls_json, modifier, total, reason, secret, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     record.id,
     record.sessionId,
+    record.turnId,
     record.agentId,
     record.expression,
     record.rollsJson,

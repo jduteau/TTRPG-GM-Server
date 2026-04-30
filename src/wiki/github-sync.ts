@@ -19,9 +19,9 @@ const BRANCH_RE = /^[a-zA-Z0-9/_.-]+$/;
  *
  * @param repo      GitHub repository in "owner/repo" format.
  * @param localPath Absolute path to clone/pull into.
- * @param branch    Branch or tag to track (default: "main").
+ * @param branch    Branch or tag to track (default: "master").
  */
-export function syncFromGitHub(repo: string, localPath: string, branch = 'main'): void {
+export function syncFromGitHub(repo: string, localPath: string, branch = 'master'): void {
   if (!REPO_RE.test(repo)) {
     throw new Error(`[github-sync] Invalid repository format: "${repo}". Expected "owner/repo".`);
   }
@@ -37,13 +37,21 @@ export function syncFromGitHub(repo: string, localPath: string, branch = 'main')
 
   if (isCloned) {
     logger.info(`[github-sync] Pulling latest from ${repo} (branch: ${branch})`);
-    execFileSync('git', ['-C', localPath, 'pull', 'origin', branch], { stdio: 'pipe' });
+    try {
+      execFileSync('git', ['-C', localPath, 'pull', 'origin', branch], { stdio: 'pipe' });
+    } catch (err) {
+      throw new Error(`[github-sync] git pull failed for ${repo}: ${(err as Error).message}`);
+    }
   } else {
     logger.info(`[github-sync] Cloning ${repo} (branch: ${branch}) → ${localPath}`);
     fs.mkdirSync(localPath, { recursive: true });
-    execFileSync('git', ['clone', '--depth=1', '-b', branch, remoteUrl, localPath], {
-      stdio: 'pipe',
-    });
+    try {
+      execFileSync('git', ['clone', '--depth=1', '-b', branch, remoteUrl, localPath], {
+        stdio: 'pipe',
+      });
+    } catch (err) {
+      throw new Error(`[github-sync] git clone failed for ${repo}: ${(err as Error).message}`);
+    }
   }
 
   logger.info(`[github-sync] Vault sync complete for ${repo}`);

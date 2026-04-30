@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { coordinator, sessionRepo } from '../container';
 import { createHttpError } from '../middleware/error-handler';
 import { getDb } from '../../persistence/database';
-import { DiceRollRecord, TurnRecord } from '../../types';
+import { DiceRollRecord, RollSummary, TurnRecord } from '../../types';
 
 /**
  * Session routes.
@@ -66,12 +66,27 @@ sessionsRouter.get('/:id/transcript', (req: Request<{ id: string }>, res: Respon
       created_at: string;
     }>;
 
+    const rollRows = db
+      .prepare(
+        `SELECT turn_id, expression, total, reason
+         FROM dice_rolls WHERE session_id = ? AND secret = 0 AND turn_id IS NOT NULL ORDER BY created_at`,
+      )
+      .all(id) as Array<{ turn_id: string; expression: string; total: number; reason: string | null }>;
+
+    const rollsByTurn = new Map<string, RollSummary[]>();
+    for (const r of rollRows) {
+      const list = rollsByTurn.get(r.turn_id) ?? [];
+      list.push({ expression: r.expression, total: r.total, reason: r.reason ?? undefined });
+      rollsByTurn.set(r.turn_id, list);
+    }
+
     const transcript: TurnRecord[] = rows.map((r) => ({
       id: r.id,
       sessionId: r.session_id,
       turnNumber: r.turn_number,
       playerInput: r.player_input,
       gmOutput: r.gm_output,
+      rolls: rollsByTurn.get(r.id) ?? [],
       createdAt: r.created_at,
     }));
     res.json(transcript);
@@ -152,12 +167,13 @@ sessionsRouter.get('/:id/rolls', (req: Request<{ id: string }>, res: Response, n
     const db = getDb('__global__');
     const rows = db
       .prepare(
-        `SELECT id, session_id, agent_id, expression, rolls_json, modifier, total, reason, secret, created_at
+        `SELECT id, session_id, turn_id, agent_id, expression, rolls_json, modifier, total, reason, secret, created_at
          FROM dice_rolls WHERE session_id = ? ORDER BY created_at`,
       )
       .all(id) as Array<{
       id: string;
       session_id: string;
+      turn_id: string | null;
       agent_id: string;
       expression: string;
       rolls_json: string;
@@ -171,6 +187,7 @@ sessionsRouter.get('/:id/rolls', (req: Request<{ id: string }>, res: Response, n
     const rolls: DiceRollRecord[] = rows.map((r) => ({
       id: r.id,
       sessionId: r.session_id,
+      turnId: r.turn_id,
       agentId: r.agent_id,
       expression: r.expression,
       rollsJson: r.rolls_json,

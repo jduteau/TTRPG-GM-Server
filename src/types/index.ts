@@ -436,6 +436,7 @@ export interface DiceRollRecord {
   id: string;
   sessionId: string;
   agentId: string;
+  turnId: string | null;
   expression: string;
   rollsJson: string;
   modifier: number;

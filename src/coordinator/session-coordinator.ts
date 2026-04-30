@@ -285,6 +285,7 @@ export class SessionCoordinator {
     agentId: string,
     campaignId: string,
     rollCollector?: RollSummary[],
+    turnId?: string,
   ): Promise<RollDiceOutput> {
     let result: RollDiceOutput;
     try {
@@ -300,6 +301,7 @@ export class SessionCoordinator {
     const record: DiceRollRecord = {
       id: crypto.randomUUID(),
       sessionId,
+      turnId: turnId ?? null,
       agentId,
       expression: input.expression,
       rollsJson: JSON.stringify(result.rolls),
@@ -317,7 +319,7 @@ export class SessionCoordinator {
     }
 
     if (rollCollector && !(input.secret ?? false)) {
-      rollCollector.push({ expression: result.expression, total: result.total, reason: result.reason });
+      rollCollector.push({ expression: result.expression, total: result.total, reason: input.reason });
     }
 
     return result;
@@ -461,6 +463,7 @@ export class SessionCoordinator {
     turn: number,
     npcQueriesThisTurn: { count: number },
     rollCollector: RollSummary[],
+    turnId?: string,
   ): Promise<import('../types').QueryNpcOutput> {
     const npcAgent = runtime.activeNpcs.get(input.npcId);
     if (!npcAgent) {
@@ -540,6 +543,7 @@ export class SessionCoordinator {
               npcAgent.npcId,
               runtime.campaignId,
               rollCollector,
+              turnId,
             );
             toolResultStr = JSON.stringify(rollOut);
           } else {
@@ -603,6 +607,7 @@ export class SessionCoordinator {
     turn: number,
     npcQueriesThisTurn: { count: number },
     rollCollector: RollSummary[],
+    turnId?: string,
   ): Promise<Array<{ id: string; result: string }>> {
     const executeOne = async (tc: ToolCall): Promise<{ id: string; result: string }> => {
       try {
@@ -617,6 +622,7 @@ export class SessionCoordinator {
               'gm',
               runtime.campaignId,
               rollCollector,
+              turnId,
             );
             break;
           case 'query_wiki':
@@ -640,6 +646,7 @@ export class SessionCoordinator {
               turn,
               npcQueriesThisTurn,
               rollCollector,
+              turnId,
             );
             break;
           case 'update_scene_context':
@@ -673,6 +680,7 @@ export class SessionCoordinator {
     userMessage: string,
     runtime: SessionRuntime,
     sessionId: string,
+    turnId?: string,
   ): Promise<{ narrative: string; rolls: RollSummary[] }> {
     runtime.gmAgent.appendToHistory({ role: 'user', content: userMessage });
 
@@ -746,6 +754,7 @@ export class SessionCoordinator {
         turn,
         npcQueriesThisTurn,
         rollCollector,
+        turnId,
       );
       toolCallCount += toolCalls.length;
 
@@ -1064,10 +1073,10 @@ export class SessionCoordinator {
 
     await this.summariseHistoryIfNeeded(runtime);
 
-    const { narrative, rolls } = await this.runGmTurn(input, runtime, sessionId);
+    const turnId = crypto.randomUUID();
+    const { narrative, rolls } = await this.runGmTurn(input, runtime, sessionId, turnId);
 
     runtime.turnCount++;
-    const turnId = crypto.randomUUID();
 
     try {
       const db = this.getDb(runtime.campaignId);
@@ -1199,10 +1208,11 @@ export class SessionCoordinator {
     const npcMemories = this.npcMemoryRepo.getUnincorporatedForSession(sessionId);
 
     const diceRollRows = db
-      .prepare(`SELECT * FROM dice_rolls WHERE session_id = ?`)
+      .prepare(`SELECT id, session_id, turn_id, agent_id, expression, rolls_json, modifier, total, reason, secret, created_at FROM dice_rolls WHERE session_id = ?`)
       .all(sessionId) as Array<{
         id: string;
         session_id: string;
+        turn_id: string | null;
         agent_id: string;
         expression: string;
         rolls_json: string;
@@ -1215,6 +1225,7 @@ export class SessionCoordinator {
     const diceRolls: DiceRollRecord[] = diceRollRows.map((r) => ({
       id: r.id,
       sessionId: r.session_id,
+      turnId: r.turn_id,
       agentId: r.agent_id,
       expression: r.expression,
       rollsJson: r.rolls_json,
@@ -1241,6 +1252,7 @@ export class SessionCoordinator {
       turnNumber: r.turn_number,
       playerInput: r.player_input,
       gmOutput: r.gm_output,
+      rolls: [],
       createdAt: r.created_at,
     }));
 
