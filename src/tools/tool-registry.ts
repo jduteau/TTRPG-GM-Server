@@ -211,7 +211,4 @@ export function getNpcTools(): LLMTool[] {
   return [npcQueryWikiTool, rollDiceTool];
 }
 
-/** Tools available to the Rules Agent (none — it only responds to ask() calls) */
-export function getRulesTools(): LLMTool[] {
-  return [];
-}
+

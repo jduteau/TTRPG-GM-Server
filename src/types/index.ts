@@ -103,7 +103,6 @@ export interface WikiPage {
   frontmatter: Record<string, unknown>;
   content: string;
   gmOnly: boolean;
-  linkedPages: WikiPage[];
   lastModified: string;
 }
 
@@ -154,7 +153,6 @@ export interface PcSnapshot {
 }
 
 export interface SessionBriefingInput {
-  campaignId: string;
   statePagePath: string;
 }
 
@@ -267,7 +265,6 @@ export interface NpcAgentState {
   npcId: string;
   npcName: string;
   history: LLMMessage[];
-  systemPrompt: string;
   allowedWikiPaths: string[];
 }
 

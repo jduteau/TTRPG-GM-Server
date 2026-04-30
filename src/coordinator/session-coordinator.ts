@@ -871,7 +871,6 @@ export class SessionCoordinator {
         npcId,
         npcName: agent.npcName,
         history: agent.getHistory(),
-        systemPrompt: '', // regenerated from fresh wiki on resume
         allowedWikiPaths: Array.from(agent.allowedWikiPaths),
       };
     }
@@ -933,7 +932,6 @@ export class SessionCoordinator {
 
     // Build world context
     const briefing = wikiIndex.sessionBriefing({
-      campaignId,
       statePagePath: STATE_PAGE_PATH,
     });
     const worldContext = this.buildWorldContext(briefing, campaign.configJson);
@@ -1056,7 +1054,6 @@ export class SessionCoordinator {
 
     // Rebuild world context
     const briefing = wikiIndex.sessionBriefing({
-      campaignId: state.campaignId,
       statePagePath: STATE_PAGE_PATH,
     });
     const worldContext = this.buildWorldContext(briefing, campaign.configJson);

@@ -49,7 +49,7 @@ function isAllowedTarget(source: IndexedPage, target: IndexedPage): boolean {
 }
 
 /**
- * Converts an IndexedPage to a WikiPage (without linkedPages — caller populates).
+ * Converts an IndexedPage to a WikiPage.
  */
 function toWikiPage(page: IndexedPage): WikiPage {
   return {
@@ -58,7 +58,6 @@ function toWikiPage(page: IndexedPage): WikiPage {
     frontmatter: page.frontmatter,
     content: page.body,
     gmOnly: page.gmOnly,
-    linkedPages: [],
     lastModified: new Date(page.lastModified).toISOString(),
   };
 }

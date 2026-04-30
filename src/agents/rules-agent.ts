@@ -22,9 +22,6 @@ export interface RulesAgentOptions {
  * - Session-start summary: max 800 words, most common mechanics + completeness flag.
  */
 export class RulesAgent extends BaseAgent {
-  private readonly gameSystem: string;
-  private readonly rulesText: string;
-
   constructor(provider: LLMProvider, rulesDir: string, options: RulesAgentOptions) {
     const rulesText = RulesAgent.loadRulesText(rulesDir);
     const systemPrompt = RulesAgent.buildSystemPrompt(rulesText, options);
@@ -33,9 +30,6 @@ export class RulesAgent extends BaseAgent {
       maxTokens: options.maxTokens ?? 2048,
       temperature: 0.2,
     });
-
-    this.gameSystem = options.gameSystem;
-    this.rulesText = rulesText;
   }
 
   /**

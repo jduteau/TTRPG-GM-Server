@@ -272,7 +272,6 @@ export class WikiIndex {
           frontmatter: {},
           content: '',
           gmOnly: false,
-          linkedPages: [],
           lastModified: new Date().toISOString(),
         };
       }
@@ -303,7 +302,6 @@ export class WikiIndex {
       frontmatter: page.frontmatter,
       content: page.body,
       gmOnly: page.gmOnly,
-      linkedPages: [],
       lastModified: new Date(page.lastModified).toISOString(),
     };
   }

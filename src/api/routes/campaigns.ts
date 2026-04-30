@@ -26,10 +26,6 @@ function resolveRulesDir(campaign: Campaign): string {
   return path.join(process.cwd(), 'data', 'rules', slug);
 }
 
-function resolveVaultPath(campaignId: string): string {
-  return path.join(process.cwd(), 'data', 'vaults', campaignId);
-}
-
 const CreateCampaignSchema = z.object({
   name: z.string().min(1),
   rulesSystem: z.string().min(1),
