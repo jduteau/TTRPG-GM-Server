@@ -828,14 +828,43 @@ export class SessionCoordinator {
 
   // ── History Window Management ────────────────────────────────────────────
 
+  /**
+   * Returns a safe index to split the history array so that tool_use/tool_result
+   * pairs are never separated across the two halves.
+   * Walks backward from desiredIndex until the message before the cut is not an
+   * assistant tool_use and the message after is not a user tool_result.
+   * Returns 0 if no safe split is found (caller should skip summarisation).
+   */
+  private safeSplitIndex(history: LLMMessage[], desiredIndex: number): number {
+    let idx = Math.min(desiredIndex, history.length);
+    while (idx > 0) {
+      const prevHasToolUse =
+        Array.isArray(history[idx - 1].content) &&
+        (history[idx - 1].content as ContentBlock[]).some(b => b.type === 'tool_use');
+      const nextMsg = idx < history.length ? history[idx] : null;
+      const nextHasToolResult =
+        nextMsg !== null &&
+        Array.isArray(nextMsg.content) &&
+        (nextMsg.content as ContentBlock[]).some(b => b.type === 'tool_result');
+      if (!prevHasToolUse && !nextHasToolResult) break;
+      idx--;
+    }
+    return idx;
+  }
+
   private async summariseHistoryIfNeeded(runtime: SessionRuntime): Promise<void> {
     const history = runtime.gmAgent.getHistory();
     const windowSize = this.config.session.gmHistoryWindowSize;
     if (history.length <= windowSize) return;
 
-    const summariseCount = Math.floor(history.length / 2);
-    const toSummarise = history.slice(0, summariseCount);
-    const remaining = history.slice(summariseCount);
+    const desiredSplit = Math.floor(history.length / 2);
+    const splitIndex = this.safeSplitIndex(history, desiredSplit);
+
+    // No safe split point found — skip summarisation rather than corrupt the history.
+    if (splitIndex === 0) return;
+
+    const toSummarise = history.slice(0, splitIndex);
+    const remaining = history.slice(splitIndex);
 
     const summarisationHistory: LLMMessage[] = [
       ...toSummarise,
