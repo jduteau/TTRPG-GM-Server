@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 import { NextFunction, Request, Response, Router } from 'express';
+import { parse } from 'yaml';
 import { z } from 'zod';
 
 import { Campaign, CampaignConfig } from '../../types';
@@ -17,13 +18,43 @@ import { createHttpError } from '../middleware/error-handler';
 export const campaignsRouter = Router();
 
 /**
+ * Slugifies a rules system name to its directory name.
+ * e.g. "OSRIC v3" → "osric-v3"
+ */
+export function slugifyRulesSystem(rulesSystem: string): string {
+  return rulesSystem.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+}
+
+/**
  * Resolves the rules directory for a campaign.
  * Rules always live at data/rules/{slugified-rulesSystem}/
- * e.g. rulesSystem "OSRIC v3" → data/rules/osric-v3/
  */
 function resolveRulesDir(campaign: Campaign): string {
-  const slug = campaign.rulesSystem.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
-  return path.join(process.cwd(), 'data', 'rules', slug);
+  return path.join(process.cwd(), 'data', 'rules', slugifyRulesSystem(campaign.rulesSystem));
+}
+
+export interface RulesDefaults {
+  statePageTemplate?: string;
+  partyLineTemplate?: string;
+}
+
+/**
+ * Loads default templates from _defaults.yaml in a rules directory.
+ * Returns an empty object if the file does not exist or cannot be parsed.
+ */
+export function loadRulesDefaults(rulesDir: string): RulesDefaults {
+  const defaultsPath = path.join(rulesDir, '_defaults.yaml');
+  if (!fs.existsSync(defaultsPath)) return {};
+  try {
+    const raw = fs.readFileSync(defaultsPath, 'utf-8');
+    const parsed = parse(raw) as Record<string, unknown>;
+    return {
+      statePageTemplate: typeof parsed['statePageTemplate'] === 'string' ? parsed['statePageTemplate'] : undefined,
+      partyLineTemplate: typeof parsed['partyLineTemplate'] === 'string' ? parsed['partyLineTemplate'] : undefined,
+    };
+  } catch {
+    return {};
+  }
 }
 
 const CreateCampaignSchema = z.object({
@@ -37,8 +68,8 @@ const CreateCampaignSchema = z.object({
     .string()
     .regex(/^[a-zA-Z0-9\/_.-]+$/, 'Invalid branch name')
     .optional(),
-  statePageTemplate: z.string().min(1),
-  partyLineTemplate: z.string().min(1),
+  statePageTemplate: z.string().min(1).optional(),
+  partyLineTemplate: z.string().min(1).optional(),
   campaignInstructions: z.string().optional(),
   rulesInstructions: z.string().optional(),
 });
@@ -49,12 +80,32 @@ const PatchCampaignSchema = CreateCampaignSchema.partial();
 campaignsRouter.post('/', (req: Request<Record<string, never>>, res: Response, next: NextFunction) => {
   try {
     const body = CreateCampaignSchema.parse(req.body);
+
+    // Resolve template defaults from the rules system directory
+    const rulesDir = path.join(process.cwd(), 'data', 'rules', slugifyRulesSystem(body.rulesSystem));
+    const defaults = loadRulesDefaults(rulesDir);
+    const statePageTemplate = body.statePageTemplate ?? defaults.statePageTemplate;
+    const partyLineTemplate = body.partyLineTemplate ?? defaults.partyLineTemplate;
+
+    if (!statePageTemplate) {
+      return next(createHttpError(422,
+        `No statePageTemplate provided and no default found for rules system "${body.rulesSystem}". ` +
+        `Add a _defaults.yaml to data/rules/${slugifyRulesSystem(body.rulesSystem)}/ or supply the template in the request.`,
+        'MISSING_TEMPLATE'));
+    }
+    if (!partyLineTemplate) {
+      return next(createHttpError(422,
+        `No partyLineTemplate provided and no default found for rules system "${body.rulesSystem}". ` +
+        `Add a _defaults.yaml to data/rules/${slugifyRulesSystem(body.rulesSystem)}/ or supply the template in the request.`,
+        'MISSING_TEMPLATE'));
+    }
+
     const id = crypto.randomUUID();
     const configJson: CampaignConfig = {
       githubRepo: body.githubRepo,
       githubBranch: body.githubBranch,
-      statePageTemplate: body.statePageTemplate,
-      partyLineTemplate: body.partyLineTemplate,
+      statePageTemplate,
+      partyLineTemplate,
       campaignInstructions: body.campaignInstructions,
       rulesInstructions: body.rulesInstructions,
     };

@@ -4,7 +4,7 @@ import * as path from 'path';
 import express, { NextFunction, Request, Response } from 'express';
 import { authMiddleware } from './middleware/auth';
 import { errorHandler } from './middleware/error-handler';
-import { campaignsRouter } from './routes/campaigns';
+import { campaignsRouter, loadRulesDefaults } from './routes/campaigns';
 import { sessionsRouter } from './routes/sessions';
 import { wikiRouter } from './routes/wiki';
 import { HealthResponse } from '../types';
@@ -48,15 +48,17 @@ app.use('/api/v1', authMiddleware);
 
 // ── Rules systems ─────────────────────────────────────────────────────────────
 // GET /api/v1/rules-systems
-// Lists rule system slugs available on disk under data/rules/.
+// Lists rule system slugs available on disk under data/rules/, including any
+// default templates defined in _defaults.yaml for each system.
 app.get('/api/v1/rules-systems', (_req, res) => {
   const rulesDir = path.join(process.cwd(), 'data', 'rules');
-  const systems: { slug: string; fileCount: number }[] = [];
+  const systems: { slug: string; fileCount: number; defaults: import('./routes/campaigns').RulesDefaults }[] = [];
   if (fs.existsSync(rulesDir)) {
     for (const entry of fs.readdirSync(rulesDir, { withFileTypes: true })) {
       if (entry.isDirectory()) {
-        const files = fs.readdirSync(path.join(rulesDir, entry.name)).filter((f) => f.endsWith('.md'));
-        systems.push({ slug: entry.name, fileCount: files.length });
+        const dirPath = path.join(rulesDir, entry.name);
+        const files = fs.readdirSync(dirPath).filter((f) => f.endsWith('.md'));
+        systems.push({ slug: entry.name, fileCount: files.length, defaults: loadRulesDefaults(dirPath) });
       }
     }
   }
