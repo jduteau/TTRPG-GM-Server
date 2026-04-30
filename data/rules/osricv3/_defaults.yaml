@@ -1,0 +1,27 @@
+# Default campaign templates for OSRIC v3.
+#
+# statePageTemplate — full content for Wiki/State/Current-Session.md.
+#   Available variables: {partyLines}, {location}, {situation}, {threads}, {lastSession}
+#
+# partyLineTemplate — one line per PC, expanded into {partyLines}.
+#   Available variables: {name}, {wikiPath}, and any frontmatter field on the PC page
+#   (e.g. {level}, {class}, {hp}, {maxHp}, {ac}).
+
+statePageTemplate: |
+  
+  ## Party
+  {partyLines}
+
+  ## Location
+  {location}
+
+  ## Situation
+  {situation}
+
+  ## Active Threads
+  {threads}
+
+  ## Last Session
+  [[{lastSession}]]
+
+partyLineTemplate: "- [[{wikiPath}]]  (Level {level} {class}, HP {hp}/{maxHp}, AC {ac})"

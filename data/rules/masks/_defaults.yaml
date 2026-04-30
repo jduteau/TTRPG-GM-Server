@@ -1,0 +1,26 @@
+# Default campaign templates for Masks: A New Generation.
+#
+# statePageTemplate — full content for Wiki/State/Current-Session.md.
+#   Available variables: {partyLines}, {location}, {situation}, {threads}, {lastSession}
+#
+# partyLineTemplate — one line per PC, expanded into {partyLines}.
+#   Available variables: {name}, {wikiPath}, and any frontmatter field on the PC page
+#   (e.g. {playbook}, {labels}, {conditions}).
+
+statePageTemplate: |
+  ## Team
+  {partyLines}
+
+  ## Location
+  {location}
+
+  ## Situation
+  {situation}
+
+  ## Active Threads
+  {threads}
+
+  ## Last Session
+  [[{lastSession}]]
+
+partyLineTemplate: "- [[{wikiPath}]] {labels} {conditions} Potential: {potential_current}/5 Advances: {advances_taken}"
