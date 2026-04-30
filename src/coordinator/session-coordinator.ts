@@ -712,8 +712,9 @@ export class SessionCoordinator {
       if (response.stopReason === 'end_turn') {
         const candidate = pendingNarrative + responseText;
         runtime.gmAgent.appendToHistory({ role: 'assistant', content: responseText });
-        // If the GM made tool calls but produced no narrative, nudge it once.
-        if (!candidate.trim() && toolCallCount > 0 && !narrativeNudgeSent) {
+        // If the GM made tool calls but the total narrative (accumulated + current) is still
+        // empty, nudge it once. Check both already-accumulated narrative AND this response.
+        if (!(narrative + candidate).trim() && toolCallCount > 0 && !narrativeNudgeSent) {
           narrativeNudgeSent = true;
           logger.warn('[SessionCoordinator] GM returned empty narrative after tool use — nudging for response');
           runtime.gmAgent.appendToHistory({
@@ -722,7 +723,8 @@ export class SessionCoordinator {
           });
           continue;
         }
-        narrative = candidate;
+        // Append (not overwrite) so text accumulated from alongside-tool-call responses is kept.
+        narrative += candidate;
         break;
       }
 
