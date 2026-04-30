@@ -379,18 +379,26 @@ export interface SessionWriteup {
 // REST API Types
 // ============================================================================
 
+export interface RollSummary {
+  expression: string;
+  /** Individual die values before modifier is applied. */
+  rolls: number[];
+  modifier: number;
+  total: number;
+  reason?: string;
+}
+
+/** A single element of an ordered turn output — either a dice roll or a narrative text block. */
+export type TurnSegment =
+  | ({ type: 'roll' } & RollSummary)
+  | { type: 'text'; content: string };
+
 export interface TurnResponse {
   turnId: string;
   sessionId: string;
-  output: string;
-  rolls: RollSummary[];
+  /** Ordered segments: rolls appear in the sequence they were made, followed by the narrative text. */
+  output: TurnSegment[];
   turnNumber: number;
-}
-
-export interface RollSummary {
-  expression: string;
-  total: number;
-  reason?: string;
 }
 
 export interface ApiError {
@@ -408,13 +416,13 @@ export interface WikiIndexStats {
 export interface SessionStartResult {
   sessionId: string;
   sessionNumber: number;
-  output: string;
+  output: TurnSegment[];
   wikiStats: WikiIndexStats;
 }
 
 export interface SessionResumeResult {
   sessionId: string;
-  output: string;
+  output: TurnSegment[];
 }
 
 export interface SessionEndResult {

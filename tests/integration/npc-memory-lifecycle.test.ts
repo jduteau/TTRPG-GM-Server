@@ -201,7 +201,7 @@ describe('NPC Memory Lifecycle', () => {
 
     // resumeSession should recreate Burne's NPC agent with memories loaded
     const resumed = await env.coordinator.resumeSession(sessionId);
-    expect(resumed.output).toBeTruthy();
+    expect(resumed.output.length).toBeGreaterThan(0);
   });
 
   it('spawn_npc seeds memory context with provided contextSeed', async () => {

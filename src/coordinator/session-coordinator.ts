@@ -34,6 +34,7 @@ import {
   ToolCall,
   TurnRecord,
   TurnResponse,
+  TurnSegment,
   UpdateSceneContextInput,
   WikiIndexStats,
   WikiQueryInput,
@@ -319,7 +320,7 @@ export class SessionCoordinator {
     }
 
     if (rollCollector && !(input.secret ?? false)) {
-      rollCollector.push({ expression: result.expression, total: result.total, reason: input.reason });
+      rollCollector.push({ expression: result.expression, rolls: result.rolls, modifier: result.modifier, total: result.total, reason: input.reason });
     }
 
     return result;
@@ -681,7 +682,7 @@ export class SessionCoordinator {
     runtime: SessionRuntime,
     sessionId: string,
     turnId?: string,
-  ): Promise<{ narrative: string; rolls: RollSummary[] }> {
+  ): Promise<{ segments: TurnSegment[]; narrative: string }> {
     runtime.gmAgent.appendToHistory({ role: 'user', content: userMessage });
 
     const maxToolCalls = runtime.gmAgent.maxToolCallsPerTurn;
@@ -723,7 +724,7 @@ export class SessionCoordinator {
           });
           continue;
         }
-        // Append (not overwrite) so text accumulated from alongside-tool-call responses is kept.
+        // Append (not overwrite) so any pending narrative from max_tokens continuation is kept.
         narrative += candidate;
         break;
       }
@@ -756,10 +757,13 @@ export class SessionCoordinator {
       }
 
       // Tool calls are about to be dispatched.
-      // Any max_tokens-buffered text was pre-tool reasoning — discard it.
-      // But text emitted alongside tool calls in this response IS player-facing narrative.
+      // Text alongside data-gathering calls (query_wiki, roll_dice, query_rules, etc.) is
+      // pre-tool reasoning — discard it. But update_scene_context is a pure bookkeeping
+      // side-effect: the model writes the narrative AND books it in the same response, so
+      // text alongside an update_scene_context-only batch IS the player-facing narrative.
+      const isBookkeepingOnly = toolCalls.every((tc) => tc.name === 'update_scene_context');
       pendingNarrative = '';
-      if (responseText) {
+      if (responseText && isBookkeepingOnly) {
         narrative += responseText;
       }
       const assistantContent: ContentBlock[] = [];
@@ -804,7 +808,12 @@ export class SessionCoordinator {
       console.warn('[SessionCoordinator] GM-only content leaked in output:', leaks);
     }
 
-    return { narrative: sanitised, rolls: rollCollector };
+    const segments: TurnSegment[] = [
+      ...rollCollector.map((r): TurnSegment => ({ type: 'roll', ...r })),
+      ...(sanitised.trim() ? [{ type: 'text' as const, content: sanitised }] : []),
+    ];
+
+    return { segments, narrative: sanitised };
   }
 
   // ── History Window Management ────────────────────────────────────────────
@@ -984,7 +993,7 @@ export class SessionCoordinator {
       console.error('[SessionCoordinator] Failed to pre-insert opening turn record:', err);
     }
 
-    const { narrative, rolls } = await this.runGmTurn(
+    const { segments, narrative } = await this.runGmTurn(
       'A new session is beginning. Greet the player and set the scene.',
       runtime,
       sessionId,
@@ -1002,9 +1011,8 @@ export class SessionCoordinator {
     // Save initial state (turn 0)
     this.sessionRepo.saveState(sessionId, this.buildSessionState(runtime));
 
-    void rolls; // Opening rolls not returned in SessionStartResult
     logger.info(`[Coordinator] session started sessionId=${sessionId} sessionNumber=${sessionNumber}`);
-    return { sessionId, sessionNumber, output: narrative, wikiStats };
+    return { sessionId, sessionNumber, output: segments, wikiStats };
   }
 
   /**
@@ -1114,7 +1122,7 @@ export class SessionCoordinator {
       console.error('[SessionCoordinator] Failed to pre-insert resume turn record:', err);
     }
 
-    const { narrative } = await this.runGmTurn(
+    const { segments, narrative } = await this.runGmTurn(
       'The session is resuming. Briefly re-establish the scene.',
       runtime,
       sessionId,
@@ -1129,7 +1137,7 @@ export class SessionCoordinator {
       console.error('[SessionCoordinator] Failed to update resume turn record:', err);
     }
 
-    return { sessionId, output: narrative };
+    return { sessionId, output: segments };
   }
 
   /**
@@ -1158,7 +1166,7 @@ export class SessionCoordinator {
       console.error('[SessionCoordinator] Failed to pre-insert turn record:', err);
     }
 
-    const { narrative, rolls } = await this.runGmTurn(input, runtime, sessionId, turnId);
+    const { segments, narrative } = await this.runGmTurn(input, runtime, sessionId, turnId);
 
     runtime.turnCount++;
 
@@ -1173,8 +1181,9 @@ export class SessionCoordinator {
 
     this.sessionRepo.saveState(sessionId, this.buildSessionState(runtime));
 
-    logger.info(`[Coordinator] turn complete sessionId=${sessionId} turn=${runtime.turnCount} rolls=${rolls.length}`);
-    return { turnId, sessionId, output: narrative, rolls, turnNumber: runtime.turnCount };
+    const rollCount = segments.filter(s => s.type === 'roll').length;
+    logger.info(`[Coordinator] turn complete sessionId=${sessionId} turn=${runtime.turnCount} rolls=${rollCount}`);
+    return { turnId, sessionId, output: segments, turnNumber: runtime.turnCount };
   }
 
   /**

@@ -68,15 +68,15 @@ sessionsRouter.get('/:id/transcript', (req: Request<{ id: string }>, res: Respon
 
     const rollRows = db
       .prepare(
-        `SELECT turn_id, expression, total, reason
+        `SELECT turn_id, expression, rolls_json, modifier, total, reason
          FROM dice_rolls WHERE session_id = ? AND secret = 0 AND turn_id IS NOT NULL ORDER BY created_at`,
       )
-      .all(id) as Array<{ turn_id: string; expression: string; total: number; reason: string | null }>;
+      .all(id) as Array<{ turn_id: string; expression: string; rolls_json: string; modifier: number; total: number; reason: string | null }>;
 
     const rollsByTurn = new Map<string, RollSummary[]>();
     for (const r of rollRows) {
       const list = rollsByTurn.get(r.turn_id) ?? [];
-      list.push({ expression: r.expression, total: r.total, reason: r.reason ?? undefined });
+      list.push({ expression: r.expression, rolls: JSON.parse(r.rolls_json) as number[], modifier: r.modifier, total: r.total, reason: r.reason ?? undefined });
       rollsByTurn.set(r.turn_id, list);
     }
 

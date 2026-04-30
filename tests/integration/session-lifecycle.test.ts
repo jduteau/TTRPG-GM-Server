@@ -50,7 +50,7 @@ describe('Session Lifecycle', () => {
 
     expect(result.sessionId).toBeTruthy();
     expect(result.sessionNumber).toBe(1);
-    expect(result.output).toBe('You stand in the busy Waterdeep market.');
+    expect(result.output).toEqual(expect.arrayContaining([{ type: 'text', content: 'You stand in the busy Waterdeep market.' }]));
 
     const saved = env.sessionRepo.getById(result.sessionId);
     expect(saved).not.toBeNull();
@@ -69,7 +69,7 @@ describe('Session Lifecycle', () => {
     const turn = await env.coordinator.submitTurn(sessionId, 'I approach the merchant.');
 
     expect(turn.sessionId).toBe(sessionId);
-    expect(turn.output).toBe('The merchant eyes you suspiciously.');
+    expect(turn.output).toEqual(expect.arrayContaining([{ type: 'text', content: 'The merchant eyes you suspiciously.' }]));
     expect(turn.turnNumber).toBe(1);
 
     // Turn row was persisted
@@ -121,7 +121,7 @@ describe('Session Lifecycle', () => {
     // Resume — overwrites the in-memory runtime from saved state
     const resumed = await env.coordinator.resumeSession(sessionId);
     expect(resumed.sessionId).toBe(sessionId);
-    expect(resumed.output).toBe('The market buzz is still intense from earlier.');
+    expect(resumed.output).toEqual(expect.arrayContaining([{ type: 'text', content: 'The market buzz is still intense from earlier.' }]));
   });
 
   // ── endSession ──────────────────────────────────────────────────────────────

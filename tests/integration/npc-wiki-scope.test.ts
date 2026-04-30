@@ -129,7 +129,7 @@ describe('NPC Wiki Scope — Coordinator', () => {
     const result = await env.coordinator.submitTurn(sessionId, 'Find the unknown character.');
 
     // Turn should complete even though spawn failed
-    expect(result.output).toBeTruthy();
+    expect(result.output.length).toBeGreaterThan(0);
     // The unknown NPC should NOT be in the NPC repo
     const npcs = env.npcRepo.getByCampaign('c1');
     expect(npcs.find((n) => n.name === noWikiNpcName)).toBeUndefined();
@@ -200,7 +200,7 @@ describe('NPC Wiki Scope — Coordinator', () => {
     const turn = await env.coordinator.submitTurn(sessionId, "Ask Burne about the spy.");
 
     // The turn completes successfully
-    expect(turn.output).toBeTruthy();
+    expect(turn.output.length).toBeGreaterThan(0);
 
     void sessionId;
   });
