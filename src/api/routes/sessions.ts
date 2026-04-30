@@ -106,15 +106,47 @@ sessionsRouter.post('/:id/resume', async (req: Request<{ id: string }>, res: Res
   }
 });
 
-// POST /sessions/:id/turns
+// POST /sessions/:id/turns  →  text/event-stream (SSE)
+//
+// Events emitted during the turn:
+//   event: segment   data: TurnSegment (roll or text)
+//   event: done      data: { turnId, sessionId, turnNumber }
+//   event: error     data: { error: string }  (only if an error occurs after headers are sent)
+//
+// Using SSE keeps the nginx proxy_read_timeout from firing on long turns (NPC sub-agents etc.)
+// because each segment write resets the read-timeout window.
 sessionsRouter.post('/:id/turns', async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+  // Validate input before opening the SSE stream so we can still return a normal 4xx.
+  let body: { input: string };
   try {
-    const id = req.params.id;
-    const body = SubmitTurnSchema.parse(req.body);
-    const result = await coordinator.submitTurn(id, body.input);
-    res.json(result);
+    body = SubmitTurnSchema.parse(req.body);
   } catch (err) {
-    next(err);
+    return next(err);
+  }
+
+  const id = req.params.id;
+
+  // Open the SSE stream.
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no'); // Prevent nginx from buffering SSE
+  res.flushHeaders();
+
+  const writeEvent = (event: string, data: unknown): void => {
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+
+  try {
+    const meta = await coordinator.submitTurn(id, body.input, (segment) => {
+      writeEvent('segment', segment);
+    });
+    writeEvent('done', meta);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Internal server error';
+    writeEvent('error', { error: message });
+  } finally {
+    res.end();
   }
 });
 

@@ -393,11 +393,11 @@ export type TurnSegment =
   | ({ type: 'roll' } & RollSummary)
   | { type: 'text'; content: string };
 
+/** Metadata sent in the SSE `done` event when a turn completes.
+ *  Individual TurnSegments (rolls and text) are streamed via `segment` events before this. */
 export interface TurnResponse {
   turnId: string;
   sessionId: string;
-  /** Ordered segments: rolls appear in the sequence they were made, followed by the narrative text. */
-  output: TurnSegment[];
   turnNumber: number;
 }
 

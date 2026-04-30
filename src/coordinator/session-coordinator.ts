@@ -33,7 +33,6 @@ import {
   STATE_PAGE_PATH,
   ToolCall,
   TurnRecord,
-  TurnResponse,
   TurnSegment,
   UpdateSceneContextInput,
   WikiIndexStats,
@@ -681,8 +680,9 @@ export class SessionCoordinator {
     userMessage: string,
     runtime: SessionRuntime,
     sessionId: string,
+    onSegment: (s: TurnSegment) => void,
     turnId?: string,
-  ): Promise<{ segments: TurnSegment[]; narrative: string }> {
+  ): Promise<{ narrative: string }> {
     runtime.gmAgent.appendToHistory({ role: 'user', content: userMessage });
 
     const maxToolCalls = runtime.gmAgent.maxToolCallsPerTurn;
@@ -787,6 +787,11 @@ export class SessionCoordinator {
       );
       toolCallCount += toolCalls.length;
 
+      // Emit any rolls produced during this tool batch
+      for (const r of rollCollector.splice(0)) {
+        onSegment({ type: 'roll', ...r });
+      }
+
       const resultBlocks: ContentBlock[] = toolResults.map((tr) => ({
         type: 'tool_result' as const,
         toolUseId: tr.id,
@@ -808,12 +813,14 @@ export class SessionCoordinator {
       console.warn('[SessionCoordinator] GM-only content leaked in output:', leaks);
     }
 
-    const segments: TurnSegment[] = [
-      ...rollCollector.map((r): TurnSegment => ({ type: 'roll', ...r })),
-      ...(sanitised.trim() ? [{ type: 'text' as const, content: sanitised }] : []),
-    ];
-
-    return { segments, narrative: sanitised };
+    // Flush any remaining rolls (safety valve — normally emptied after each tool batch)
+    for (const r of rollCollector.splice(0)) {
+      onSegment({ type: 'roll', ...r });
+    }
+    if (sanitised.trim()) {
+      onSegment({ type: 'text', content: sanitised });
+    }
+    return { narrative: sanitised };
   }
 
   // ── History Window Management ────────────────────────────────────────────
@@ -993,10 +1000,12 @@ export class SessionCoordinator {
       console.error('[SessionCoordinator] Failed to pre-insert opening turn record:', err);
     }
 
-    const { segments, narrative } = await this.runGmTurn(
+    const openingSegments: TurnSegment[] = [];
+    const { narrative } = await this.runGmTurn(
       'A new session is beginning. Greet the player and set the scene.',
       runtime,
       sessionId,
+      (s) => openingSegments.push(s),
       openingTurnId,
     );
 
@@ -1012,7 +1021,7 @@ export class SessionCoordinator {
     this.sessionRepo.saveState(sessionId, this.buildSessionState(runtime));
 
     logger.info(`[Coordinator] session started sessionId=${sessionId} sessionNumber=${sessionNumber}`);
-    return { sessionId, sessionNumber, output: segments, wikiStats };
+    return { sessionId, sessionNumber, output: openingSegments, wikiStats };
   }
 
   /**
@@ -1122,10 +1131,12 @@ export class SessionCoordinator {
       console.error('[SessionCoordinator] Failed to pre-insert resume turn record:', err);
     }
 
-    const { segments, narrative } = await this.runGmTurn(
+    const resumeSegments: TurnSegment[] = [];
+    const { narrative } = await this.runGmTurn(
       'The session is resuming. Briefly re-establish the scene.',
       runtime,
       sessionId,
+      (s) => resumeSegments.push(s),
       resumeTurnId,
     );
 
@@ -1137,14 +1148,18 @@ export class SessionCoordinator {
       console.error('[SessionCoordinator] Failed to update resume turn record:', err);
     }
 
-    return { sessionId, output: segments };
+    return { sessionId, output: resumeSegments };
   }
 
   /**
    * Processes a player turn — the core game loop.
    * Spec §3.1 (tool call loop) + §10.3.
    */
-  async submitTurn(sessionId: string, input: string): Promise<TurnResponse> {
+  async submitTurn(
+    sessionId: string,
+    input: string,
+    onSegment?: (s: TurnSegment) => void,
+  ): Promise<{ turnId: string; sessionId: string; turnNumber: number }> {
     const runtime = this.runtimes.get(sessionId);
     if (!runtime) throw new Error(`No active session: ${sessionId}`);
 
@@ -1166,7 +1181,8 @@ export class SessionCoordinator {
       console.error('[SessionCoordinator] Failed to pre-insert turn record:', err);
     }
 
-    const { segments, narrative } = await this.runGmTurn(input, runtime, sessionId, turnId);
+    const emit = onSegment ?? (() => { /* no-op when caller doesn't need streaming */ });
+    const { narrative } = await this.runGmTurn(input, runtime, sessionId, emit, turnId);
 
     runtime.turnCount++;
 
@@ -1181,9 +1197,8 @@ export class SessionCoordinator {
 
     this.sessionRepo.saveState(sessionId, this.buildSessionState(runtime));
 
-    const rollCount = segments.filter(s => s.type === 'roll').length;
-    logger.info(`[Coordinator] turn complete sessionId=${sessionId} turn=${runtime.turnCount} rolls=${rollCount}`);
-    return { turnId, sessionId, output: segments, turnNumber: runtime.turnCount };
+    logger.info(`[Coordinator] turn complete sessionId=${sessionId} turn=${runtime.turnCount}`);
+    return { turnId, sessionId, turnNumber: runtime.turnCount };
   }
 
   /**

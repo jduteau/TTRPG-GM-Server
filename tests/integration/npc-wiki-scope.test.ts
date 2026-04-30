@@ -126,10 +126,11 @@ describe('NPC Wiki Scope — Coordinator', () => {
     env.campaignRepo.create(makeCampaign('c1'));
 
     const { sessionId } = await env.coordinator.startSession('c1');
-    const result = await env.coordinator.submitTurn(sessionId, 'Find the unknown character.');
+    const segments: import('../../src/types').TurnSegment[] = [];
+    await env.coordinator.submitTurn(sessionId, 'Find the unknown character.', (s) => segments.push(s));
 
     // Turn should complete even though spawn failed
-    expect(result.output.length).toBeGreaterThan(0);
+    expect(segments.length).toBeGreaterThan(0);
     // The unknown NPC should NOT be in the NPC repo
     const npcs = env.npcRepo.getByCampaign('c1');
     expect(npcs.find((n) => n.name === noWikiNpcName)).toBeUndefined();

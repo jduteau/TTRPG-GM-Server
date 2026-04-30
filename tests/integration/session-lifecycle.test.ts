@@ -66,10 +66,11 @@ describe('Session Lifecycle', () => {
     env.campaignRepo.create(makeCampaign('c1'));
 
     const { sessionId } = await env.coordinator.startSession('c1');
-    const turn = await env.coordinator.submitTurn(sessionId, 'I approach the merchant.');
+    const turnSegments: import('../../src/types').TurnSegment[] = [];
+    const turn = await env.coordinator.submitTurn(sessionId, 'I approach the merchant.', (s) => turnSegments.push(s));
 
     expect(turn.sessionId).toBe(sessionId);
-    expect(turn.output).toEqual(expect.arrayContaining([{ type: 'text', content: 'The merchant eyes you suspiciously.' }]));
+    expect(turnSegments).toEqual(expect.arrayContaining([{ type: 'text', content: 'The merchant eyes you suspiciously.' }]));
     expect(turn.turnNumber).toBe(1);
 
     // Turn row was persisted
