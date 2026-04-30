@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import * as fs from 'fs';
+import * as path from 'path';
 import express, { NextFunction, Request, Response } from 'express';
 import { authMiddleware } from './middleware/auth';
 import { errorHandler } from './middleware/error-handler';
@@ -43,6 +45,23 @@ app.get('/api/v1/health', (_req, res) => {
 
 // ── Auth middleware — applied to all routes below ─────────────────────────────
 app.use('/api/v1', authMiddleware);
+
+// ── Rules systems ─────────────────────────────────────────────────────────────
+// GET /api/v1/rules-systems
+// Lists rule system slugs available on disk under data/rules/.
+app.get('/api/v1/rules-systems', (_req, res) => {
+  const rulesDir = path.join(process.cwd(), 'data', 'rules');
+  const systems: { slug: string; fileCount: number }[] = [];
+  if (fs.existsSync(rulesDir)) {
+    for (const entry of fs.readdirSync(rulesDir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        const files = fs.readdirSync(path.join(rulesDir, entry.name)).filter((f) => f.endsWith('.md'));
+        systems.push({ slug: entry.name, fileCount: files.length });
+      }
+    }
+  }
+  res.json({ systems });
+});
 
 // ── Routes ────────────────────────────────────────────────────────────────────
 app.use('/api/v1/campaigns', campaignsRouter);
