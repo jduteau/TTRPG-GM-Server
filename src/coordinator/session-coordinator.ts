@@ -688,6 +688,7 @@ export class SessionCoordinator {
     let toolCallCount = 0;
     let maxTokensHits = 0;
     let narrative = '';
+    let pendingNarrative = ''; // Buffers max_tokens continuations; flushed only at end_turn
     const npcQueriesThisTurn = { count: 0 };
     const rollCollector: RollSummary[] = [];
     const turn = runtime.turnCount;
@@ -708,7 +709,7 @@ export class SessionCoordinator {
       const responseText = typeof response.content === 'string' ? response.content : '';
 
       if (response.stopReason === 'end_turn') {
-        narrative += responseText;
+        narrative = pendingNarrative + responseText;
         runtime.gmAgent.appendToHistory({ role: 'assistant', content: responseText });
         break;
       }
@@ -717,13 +718,15 @@ export class SessionCoordinator {
         maxTokensHits++;
         if (maxTokensHits >= 2) {
           console.warn('[SessionCoordinator] max_tokens hit twice — returning partial response');
-          narrative += responseText;
+          narrative = pendingNarrative + responseText;
           if (!narrative) narrative = '[Narrative truncated due to length limit]';
           runtime.gmAgent.appendToHistory({ role: 'assistant', content: responseText });
           break;
         }
-        // First truncation: accumulate and ask to continue
-        narrative += responseText;
+        // First truncation: buffer and ask to continue.
+        // Do NOT flush into narrative yet — if tool calls follow this continuation,
+        // the buffered text was pre-tool reasoning and should be discarded.
+        pendingNarrative += responseText;
         runtime.gmAgent.appendToHistory({ role: 'assistant', content: responseText });
         runtime.gmAgent.appendToHistory({ role: 'user', content: 'Please continue.' });
         continue;
@@ -733,12 +736,14 @@ export class SessionCoordinator {
       const toolCalls = response.toolCalls ?? [];
       if (toolCalls.length === 0) {
         // Unexpected: treat as end_turn
-        narrative = responseText;
+        narrative = pendingNarrative + responseText;
         runtime.gmAgent.appendToHistory({ role: 'assistant', content: narrative });
         break;
       }
 
-      // Append assistant message with tool_use content blocks
+      // Tool calls are about to be dispatched — any text buffered before this point
+      // was pre-tool reasoning, not player-facing narrative. Discard it.
+      pendingNarrative = '';
       const assistantContent: ContentBlock[] = [];
       if (responseText) {
         assistantContent.push({ type: 'text', content: responseText });
