@@ -953,6 +953,19 @@ export class SessionCoordinator {
 
     // Send opening prompt and get initial narrative
     const openingTurnId = crypto.randomUUID();
+    const openingTurnStartedAt = new Date().toISOString();
+
+    // Pre-insert the turn row so dice_rolls.turn_id FK is satisfied during runGmTurn.
+    try {
+      const db = this.getDb(campaignId);
+      db.prepare(
+        `INSERT INTO turns (id, session_id, turn_number, player_input, gm_output, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      ).run(openingTurnId, sessionId, 0, null, '', openingTurnStartedAt);
+    } catch (err) {
+      console.error('[SessionCoordinator] Failed to pre-insert opening turn record:', err);
+    }
+
     const { narrative, rolls } = await this.runGmTurn(
       'A new session is beginning. Greet the player and set the scene.',
       runtime,
@@ -960,15 +973,12 @@ export class SessionCoordinator {
       openingTurnId,
     );
 
-    // Record the opening turn (turn_number = 0, no player input)
+    // Update the opening turn with the actual GM output.
     try {
       const db = this.getDb(campaignId);
-      db.prepare(
-        `INSERT INTO turns (id, session_id, turn_number, player_input, gm_output, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-      ).run(openingTurnId, sessionId, 0, null, narrative, new Date().toISOString());
+      db.prepare(`UPDATE turns SET gm_output = ? WHERE id = ?`).run(narrative, openingTurnId);
     } catch (err) {
-      console.error('[SessionCoordinator] Failed to save opening turn record:', err);
+      console.error('[SessionCoordinator] Failed to update opening turn record:', err);
     }
 
     // Save initial state (turn 0)
@@ -1073,6 +1083,19 @@ export class SessionCoordinator {
     this.runtimes.set(sessionId, runtime);
 
     const resumeTurnId = crypto.randomUUID();
+    const resumeTurnStartedAt = new Date().toISOString();
+
+    // Pre-insert the turn row so dice_rolls.turn_id FK is satisfied during runGmTurn.
+    try {
+      const db = this.getDb(runtime.campaignId);
+      db.prepare(
+        `INSERT INTO turns (id, session_id, turn_number, player_input, gm_output, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      ).run(resumeTurnId, sessionId, runtime.turnCount, null, '', resumeTurnStartedAt);
+    } catch (err) {
+      console.error('[SessionCoordinator] Failed to pre-insert resume turn record:', err);
+    }
+
     const { narrative } = await this.runGmTurn(
       'The session is resuming. Briefly re-establish the scene.',
       runtime,
@@ -1080,15 +1103,12 @@ export class SessionCoordinator {
       resumeTurnId,
     );
 
-    // Record the resume turn (no player input)
+    // Update the resume turn with the actual GM output.
     try {
       const db = this.getDb(runtime.campaignId);
-      db.prepare(
-        `INSERT INTO turns (id, session_id, turn_number, player_input, gm_output, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-      ).run(resumeTurnId, sessionId, runtime.turnCount, null, narrative, new Date().toISOString());
+      db.prepare(`UPDATE turns SET gm_output = ? WHERE id = ?`).run(narrative, resumeTurnId);
     } catch (err) {
-      console.error('[SessionCoordinator] Failed to save resume turn record:', err);
+      console.error('[SessionCoordinator] Failed to update resume turn record:', err);
     }
 
     return { sessionId, output: narrative };
@@ -1107,6 +1127,19 @@ export class SessionCoordinator {
     await this.summariseHistoryIfNeeded(runtime);
 
     const turnId = crypto.randomUUID();
+    const turnStartedAt = new Date().toISOString();
+
+    // Insert the turn row before running the GM turn so that dice_rolls.turn_id FK is satisfied.
+    try {
+      const db = this.getDb(runtime.campaignId);
+      db.prepare(
+        `INSERT INTO turns (id, session_id, turn_number, player_input, gm_output, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      ).run(turnId, sessionId, runtime.turnCount + 1, input, '', turnStartedAt);
+    } catch (err) {
+      console.error('[SessionCoordinator] Failed to pre-insert turn record:', err);
+    }
+
     const { narrative, rolls } = await this.runGmTurn(input, runtime, sessionId, turnId);
 
     runtime.turnCount++;
@@ -1114,11 +1147,10 @@ export class SessionCoordinator {
     try {
       const db = this.getDb(runtime.campaignId);
       db.prepare(
-        `INSERT INTO turns (id, session_id, turn_number, player_input, gm_output, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-      ).run(turnId, sessionId, runtime.turnCount, input, narrative, new Date().toISOString());
+        `UPDATE turns SET turn_number = ?, gm_output = ? WHERE id = ?`,
+      ).run(runtime.turnCount, narrative, turnId);
     } catch (err) {
-      console.error('[SessionCoordinator] Failed to save turn record:', err);
+      console.error('[SessionCoordinator] Failed to update turn record:', err);
     }
 
     this.sessionRepo.saveState(sessionId, this.buildSessionState(runtime));
