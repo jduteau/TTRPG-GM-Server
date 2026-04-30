@@ -57,9 +57,33 @@ export class AnthropicProvider implements LLMProvider {
     logger.debug('[Anthropic] system prompt:', params.system);
     logger.debug('[Anthropic] messages:', params.messages);
 
-    const response = await AnthropicProvider.withRetry(() =>
-      this.client.messages.create(params)
-    );
+    let response: Anthropic.Message;
+
+    if (request.onTextDelta) {
+      const onTextDelta = request.onTextDelta;
+      // Use streaming API so text tokens are forwarded to the caller as they arrive.
+      // finalMessage() collects the full response (including tool calls and stop_reason).
+      // Errors thrown by the stream are caught by the existing withRetry wrapper.
+      response = await AnthropicProvider.withRetry(async () => {
+        const stream = this.client.messages.stream({
+          ...params,
+          stream: true,
+        } as Anthropic.MessageStreamParams);
+        for await (const chunk of stream) {
+          if (
+            chunk.type === 'content_block_delta' &&
+            chunk.delta.type === 'text_delta'
+          ) {
+            onTextDelta(chunk.delta.text);
+          }
+        }
+        return stream.finalMessage();
+      });
+    } else {
+      response = await AnthropicProvider.withRetry(() =>
+        this.client.messages.create(params)
+      );
+    }
 
     const text = response.content
       .filter((b): b is Anthropic.TextBlock => b.type === 'text')

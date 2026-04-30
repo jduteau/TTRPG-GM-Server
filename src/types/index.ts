@@ -41,6 +41,8 @@ export interface LLMRequest {
   maxTokens?: number;
   temperature?: number;
   systemPrompt?: string;
+  /** Called with each text token as it streams from the provider. Optional. */
+  onTextDelta?: (delta: string) => void;
 }
 
 export interface ToolCall {
@@ -388,10 +390,12 @@ export interface RollSummary {
   reason?: string;
 }
 
-/** A single element of an ordered turn output — either a dice roll or a narrative text block. */
+/** A single element of an ordered turn output. */
 export type TurnSegment =
   | ({ type: 'roll' } & RollSummary)
-  | { type: 'text'; content: string };
+  | { type: 'text'; content: string }
+  /** A partial text token streamed while the LLM is still generating. */
+  | { type: 'text_delta'; content: string };
 
 /** Metadata sent in the SSE `done` event when a turn completes.
  *  Individual TurnSegments (rolls and text) are streamed via `segment` events before this. */

@@ -5,6 +5,7 @@ import { coordinator, sessionRepo } from '../container';
 import { createHttpError } from '../middleware/error-handler';
 import { getDb } from '../../persistence/database';
 import { DiceRollRecord, RollSummary, TurnRecord } from '../../types';
+import { logger } from '../../logger';
 
 /**
  * Session routes.
@@ -133,19 +134,55 @@ sessionsRouter.post('/:id/turns', async (req: Request<{ id: string }>, res: Resp
   res.setHeader('X-Accel-Buffering', 'no'); // Prevent nginx from buffering SSE
   res.flushHeaders();
 
+  // Escape all non-ASCII characters as \uXXXX so the SSE stream is pure ASCII.
+  // This prevents UTF-8 multi-byte sequences (CJK etc.) from being split across
+  // chunk boundaries and decoded incorrectly by the client.
+  const safeJson = (data: unknown): string =>
+    JSON.stringify(data).replace(/[\u0080-\uFFFF]/g, (ch) =>
+      '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0'),
+    );
+
   const writeEvent = (event: string, data: unknown): void => {
-    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    res.write(`event: ${event}\ndata: ${safeJson(data)}\n\n`);
   };
 
+  let deltaCount = 0;
+  let segmentCount = 0;
+
+  const writeSegment = (segment: import('../../types').TurnSegment): void => {
+    if (segment.type === 'text_delta') {
+      deltaCount++;
+      // Log every 20th delta to avoid flooding logs
+      if (deltaCount % 20 === 1) {
+        logger.debug(`[SSE] text_delta #${deltaCount} sessionId=${id} sample="${segment.content.slice(0, 30).replace(/\n/g, '\\n')}"`);
+      }
+    } else {
+      segmentCount++;
+      if (segment.type === 'text') {
+        logger.info(`[SSE] text sessionId=${id} length=${segment.content.length} after=${deltaCount} deltas`);
+        deltaCount = 0;
+      } else if (segment.type === 'roll') {
+        logger.info(`[SSE] roll sessionId=${id} expression=${segment.expression} total=${segment.total}`);
+      }
+    }
+    writeEvent('segment', segment);
+  };
+
+  // Send an SSE comment (": heartbeat") every 20 seconds to keep the nginx
+  // proxy_read_timeout from firing during long LLM calls with no intermediate segments.
+  const heartbeat = setInterval(() => {
+    res.write(': heartbeat\n\n');
+  }, 20_000);
+
   try {
-    const meta = await coordinator.submitTurn(id, body.input, (segment) => {
-      writeEvent('segment', segment);
-    });
+    const meta = await coordinator.submitTurn(id, body.input, writeSegment);
+    logger.info(`[SSE] done sessionId=${id} turnNumber=${meta.turnNumber} totalSegments=${segmentCount}`);
     writeEvent('done', meta);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Internal server error';
     writeEvent('error', { error: message });
   } finally {
+    clearInterval(heartbeat);
     res.end();
   }
 });

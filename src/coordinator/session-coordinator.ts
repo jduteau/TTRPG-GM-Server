@@ -702,7 +702,13 @@ export class SessionCoordinator {
 
       let response: import('../types').LLMResponse;
       try {
-        response = await runtime.gmAgent.think(overrideTools);
+        // Stream text deltas so the client sees tokens as they arrive.
+        // We may have to discard them below if this response turns out to be
+        // pre-tool reasoning rather than player-facing narrative.
+        response = await runtime.gmAgent.think(
+          overrideTools,
+          (delta) => onSegment({ type: 'text_delta', content: delta }),
+        );
       } catch (err) {
         console.error('[SessionCoordinator] GM think() failed:', err);
         throw err;
@@ -756,16 +762,13 @@ export class SessionCoordinator {
         break;
       }
 
-      // Tool calls are about to be dispatched.
-      // Text alongside data-gathering calls (query_wiki, roll_dice, query_rules, etc.) is
-      // pre-tool reasoning — discard it. But update_scene_context is a pure bookkeeping
-      // side-effect: the model writes the narrative AND books it in the same response, so
-      // text alongside an update_scene_context-only batch IS the player-facing narrative.
-      const isBookkeepingOnly = toolCalls.every((tc) => tc.name === 'update_scene_context');
+      // Always accumulate text that appears alongside tool calls — the model legitimately
+      // writes player-facing narrative and then calls tools (e.g. roll_dice) in the same
+      // response. Classifying this as "reasoning" and discarding it loses narrative.
+      // The text_delta tokens were already streamed to the client; the final `text` segment
+      // at the end of the turn is the authoritative sanitised content.
+      narrative += pendingNarrative + responseText;
       pendingNarrative = '';
-      if (responseText && isBookkeepingOnly) {
-        narrative += responseText;
-      }
       const assistantContent: ContentBlock[] = [];
       if (responseText) {
         assistantContent.push({ type: 'text', content: responseText });

@@ -39,13 +39,14 @@ export abstract class BaseAgent {
    * The caller (Session Coordinator) is responsible for appending the user message
    * to history before calling think(), and for appending the response afterward.
    */
-  async think(overrideTools?: LLMTool[]): Promise<LLMResponse> {
+  async think(overrideTools?: LLMTool[], onTextDelta?: (delta: string) => void): Promise<LLMResponse> {
     const request: LLMRequest = {
       messages: this.history,
       tools: overrideTools ?? this.tools,
       maxTokens: this.maxTokens,
       temperature: this.temperature,
       systemPrompt: this.systemPrompt,
+      ...(onTextDelta ? { onTextDelta } : {}),
     };
     return this.provider.complete(request);
   }
