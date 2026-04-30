@@ -32,18 +32,14 @@ function createTestDb(): Database.Database {
 }
 
 const BASE_CONFIG: CampaignConfig = {
-  vaultPath: '/vault',
-  statePagePath: 'Wiki/State',
   statePageTemplate: '',
   partyLineTemplate: '- [[{wikiPath}]] — {hp_current}/{hp_max} HP',
-  setting: 'Fantasy',
 };
 
 function makeCampaign(id = 'camp-1'): Campaign {
   return {
     id,
     name: 'Test Campaign',
-    setting: 'Fantasy',
     rulesSystem: 'D&D 5e',
     createdAt: '2026-01-01T00:00:00.000Z',
     configJson: BASE_CONFIG,
@@ -138,7 +134,6 @@ describe('CampaignRepository', () => {
     expect(result!.id).toBe('camp-1');
     expect(result!.rulesSystem).toBe('D&D 5e');
     expect(result!.configJson.partyLineTemplate).toBeTruthy();
-    expect(result!.configJson.setting).toBe('Fantasy');
   });
 
   it('list() returns all campaigns', () => {
@@ -188,8 +183,8 @@ describe('SessionRepository', () => {
     db = createTestDb();
     // FK: sessions.campaign_id → campaigns.id — insert parent campaign first
     db.prepare(
-      `INSERT INTO campaigns (id, name, setting, rules_system, created_at, config_json)
-       VALUES ('camp-1', 'Test', null, 'D&D 5e', '2026-01-01T00:00:00.000Z', '{}')`,
+      `INSERT INTO campaigns (id, name, rules_system, created_at, config_json)
+       VALUES ('camp-1', 'Test', 'D&D 5e', '2026-01-01T00:00:00.000Z', '{}')`,
     ).run();
     repo = new SqliteSessionRepository(db);
   });
@@ -329,8 +324,8 @@ describe('NpcRepository', () => {
   beforeEach(() => {
     db = createTestDb();
     db.prepare(
-      `INSERT INTO campaigns (id, name, setting, rules_system, created_at, config_json)
-       VALUES ('camp-1', 'Test', null, 'D&D 5e', '2026-01-01T00:00:00.000Z', '{}')`,
+      `INSERT INTO campaigns (id, name, rules_system, created_at, config_json)
+       VALUES ('camp-1', 'Test', 'D&D 5e', '2026-01-01T00:00:00.000Z', '{}')`,
     ).run();
     repo = new SqliteNpcRepository(db);
   });
@@ -408,8 +403,8 @@ describe('NpcMemoryRepository', () => {
     db = createTestDb();
     // FK chain: npc_memories → campaigns, npc_memories → sessions → campaigns
     db.prepare(
-      `INSERT INTO campaigns (id, name, setting, rules_system, created_at, config_json)
-       VALUES ('camp-1', 'Test', null, 'D&D 5e', '2026-01-01T00:00:00.000Z', '{}')`,
+      `INSERT INTO campaigns (id, name, rules_system, created_at, config_json)
+       VALUES ('camp-1', 'Test', 'D&D 5e', '2026-01-01T00:00:00.000Z', '{}')`,
     ).run();
     db.prepare(
       `INSERT INTO sessions (id, campaign_id, session_number, started_at, status)
@@ -476,8 +471,8 @@ describe('insertDiceRoll', () => {
   beforeEach(() => {
     db = createTestDb();
     db.prepare(
-      `INSERT INTO campaigns (id, name, setting, rules_system, created_at, config_json)
-       VALUES ('camp-1', 'Test', null, 'D&D 5e', '2026-01-01T00:00:00.000Z', '{}')`,
+      `INSERT INTO campaigns (id, name, rules_system, created_at, config_json)
+       VALUES ('camp-1', 'Test', 'D&D 5e', '2026-01-01T00:00:00.000Z', '{}')`,
     ).run();
     db.prepare(
       `INSERT INTO sessions (id, campaign_id, session_number, started_at, status)
@@ -492,6 +487,7 @@ describe('insertDiceRoll', () => {
       id: 'roll-1',
       sessionId: 'sess-1',
       agentId: 'gm',
+      turnId: null,
       expression: '1d20+5',
       rollsJson: JSON.stringify([14]),
       modifier: 5,
@@ -518,6 +514,7 @@ describe('insertDiceRoll', () => {
       id: 'roll-2',
       sessionId: 'sess-1',
       agentId: 'npc-1',
+      turnId: null,
       expression: '1d20',
       rollsJson: JSON.stringify([8]),
       modifier: 0,

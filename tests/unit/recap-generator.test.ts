@@ -72,6 +72,7 @@ function makeDiceRoll(overrides: Partial<DiceRollRecord> = {}): DiceRollRecord {
     id: 'roll-1',
     sessionId: 'sess-1',
     agentId: 'gm',
+    turnId: null,
     expression: '1d20+5',
     rollsJson: '[15]',
     modifier: 5,

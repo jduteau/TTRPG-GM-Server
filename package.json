@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "ts-node-dev --respawn --transpile-only src/api/server.ts",
     "build": "tsc --noEmit",
-    "compile": "tsc",
+    "compile": "tsc && npm run copy-assets",
+    "copy-assets": "mkdir -p dist/persistence dist/prompts && cp src/persistence/schema.sql dist/persistence/schema.sql && cp src/prompts/*.txt dist/prompts/",
     "start": "node dist/api/server.js",
     "test": "jest",
     "test:watch": "jest --watch",

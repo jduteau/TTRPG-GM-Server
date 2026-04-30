@@ -708,8 +708,8 @@ export class SessionCoordinator {
       const responseText = typeof response.content === 'string' ? response.content : '';
 
       if (response.stopReason === 'end_turn') {
-        narrative = responseText;
-        runtime.gmAgent.appendToHistory({ role: 'assistant', content: narrative });
+        narrative += responseText;
+        runtime.gmAgent.appendToHistory({ role: 'assistant', content: responseText });
         break;
       }
 
@@ -717,11 +717,13 @@ export class SessionCoordinator {
         maxTokensHits++;
         if (maxTokensHits >= 2) {
           console.warn('[SessionCoordinator] max_tokens hit twice — returning partial response');
-          narrative = responseText || '[Narrative truncated due to length limit]';
-          runtime.gmAgent.appendToHistory({ role: 'assistant', content: narrative });
+          narrative += responseText;
+          if (!narrative) narrative = '[Narrative truncated due to length limit]';
+          runtime.gmAgent.appendToHistory({ role: 'assistant', content: responseText });
           break;
         }
-        // First truncation: ask to continue
+        // First truncation: accumulate and ask to continue
+        narrative += responseText;
         runtime.gmAgent.appendToHistory({ role: 'assistant', content: responseText });
         runtime.gmAgent.appendToHistory({ role: 'user', content: 'Please continue.' });
         continue;
@@ -945,11 +947,24 @@ export class SessionCoordinator {
     }
 
     // Send opening prompt and get initial narrative
+    const openingTurnId = crypto.randomUUID();
     const { narrative, rolls } = await this.runGmTurn(
       'A new session is beginning. Greet the player and set the scene.',
       runtime,
       sessionId,
+      openingTurnId,
     );
+
+    // Record the opening turn (turn_number = 0, no player input)
+    try {
+      const db = this.getDb(campaignId);
+      db.prepare(
+        `INSERT INTO turns (id, session_id, turn_number, player_input, gm_output, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      ).run(openingTurnId, sessionId, 0, null, narrative, new Date().toISOString());
+    } catch (err) {
+      console.error('[SessionCoordinator] Failed to save opening turn record:', err);
+    }
 
     // Save initial state (turn 0)
     this.sessionRepo.saveState(sessionId, this.buildSessionState(runtime));
@@ -1052,11 +1067,24 @@ export class SessionCoordinator {
     };
     this.runtimes.set(sessionId, runtime);
 
+    const resumeTurnId = crypto.randomUUID();
     const { narrative } = await this.runGmTurn(
       'The session is resuming. Briefly re-establish the scene.',
       runtime,
       sessionId,
+      resumeTurnId,
     );
+
+    // Record the resume turn (no player input)
+    try {
+      const db = this.getDb(runtime.campaignId);
+      db.prepare(
+        `INSERT INTO turns (id, session_id, turn_number, player_input, gm_output, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      ).run(resumeTurnId, sessionId, runtime.turnCount, null, narrative, new Date().toISOString());
+    } catch (err) {
+      console.error('[SessionCoordinator] Failed to save resume turn record:', err);
+    }
 
     return { sessionId, output: narrative };
   }
