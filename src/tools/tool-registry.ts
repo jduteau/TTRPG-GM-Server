@@ -173,7 +173,7 @@ const queryNpcTool: LLMTool = {
 const updateSceneContextTool: LLMTool = {
   name: 'update_scene_context',
   description:
-    'Update the current scene context note. Call this at the end of any turn where the scene state has changed meaningfully — combat begins or progresses, the party moves to a new location, a significant event alters the situation. This keeps session_state current for mid-session resume. Write a compact plain-text note describing the current situation; it replaces the previous note entirely.',
+    'Bookkeeping: update the current scene context note after delivering your narrative response to the player. Call this in any turn where the scene state has changed meaningfully — combat begins or progresses, the party moves to a new location, a significant event alters the situation. Always write your narrative prose to the player first, then call this tool. Write a compact plain-text note describing the current situation; it replaces the previous note entirely.',
   inputSchema: {
     type: 'object',
     properties: {

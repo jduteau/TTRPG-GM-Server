@@ -687,6 +687,7 @@ export class SessionCoordinator {
     const maxToolCalls = runtime.gmAgent.maxToolCallsPerTurn;
     let toolCallCount = 0;
     let maxTokensHits = 0;
+    let narrativeNudgeSent = false;
     let narrative = '';
     let pendingNarrative = ''; // Buffers max_tokens continuations; flushed only at end_turn
     const npcQueriesThisTurn = { count: 0 };
@@ -709,8 +710,19 @@ export class SessionCoordinator {
       const responseText = typeof response.content === 'string' ? response.content : '';
 
       if (response.stopReason === 'end_turn') {
-        narrative = pendingNarrative + responseText;
+        const candidate = pendingNarrative + responseText;
         runtime.gmAgent.appendToHistory({ role: 'assistant', content: responseText });
+        // If the GM made tool calls but produced no narrative, nudge it once.
+        if (!candidate.trim() && toolCallCount > 0 && !narrativeNudgeSent) {
+          narrativeNudgeSent = true;
+          logger.warn('[SessionCoordinator] GM returned empty narrative after tool use — nudging for response');
+          runtime.gmAgent.appendToHistory({
+            role: 'user',
+            content: '[System: you have not yet responded to the player. Please provide your narrative response now.]',
+          });
+          continue;
+        }
+        narrative = candidate;
         break;
       }
 
