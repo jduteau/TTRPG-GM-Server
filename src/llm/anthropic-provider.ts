@@ -33,14 +33,23 @@ export class AnthropicProvider implements LLMProvider {
   }
 
   async complete(request: LLMRequest): Promise<LLMResponse> {
-    const messages = AnthropicProvider.convertMessages(request.messages);
+    // Cache breakpoint in message history: mark the 3rd-from-last message so
+    // all history except the current exchange is served from cache.
+    const cacheBreakpointIndex =
+      request.messages.length >= 4 ? request.messages.length - 3 : undefined;
+
+    const messages = AnthropicProvider.convertMessages(request.messages, cacheBreakpointIndex);
 
     const tools: Anthropic.Tool[] | undefined =
       request.tools && request.tools.length > 0
-        ? request.tools.map((t) => ({
+        ? request.tools.map((t, i) => ({
             name: t.name,
             description: t.description,
             input_schema: t.inputSchema as Anthropic.Tool.InputSchema,
+            // Cache breakpoint after the last tool — caches the full tool list.
+            ...(i === request.tools!.length - 1
+              ? { cache_control: { type: 'ephemeral' as const } }
+              : {}),
           }))
         : undefined;
 
@@ -49,7 +58,18 @@ export class AnthropicProvider implements LLMProvider {
       max_tokens: request.maxTokens ?? this.config.maxTokens ?? 4096,
       temperature: request.temperature ?? this.config.temperature ?? 0.8,
       messages,
-      ...(request.systemPrompt ? { system: request.systemPrompt } : {}),
+      // Cache the system prompt — largest, most stable context (rules + world).
+      ...(request.systemPrompt
+        ? {
+            system: [
+              {
+                type: 'text' as const,
+                text: request.systemPrompt,
+                cache_control: { type: 'ephemeral' as const },
+              },
+            ],
+          }
+        : {}),
       ...(tools ? { tools } : {}),
     };
 
@@ -101,7 +121,14 @@ export class AnthropicProvider implements LLMProvider {
       },
     };
 
-    logger.info(`[Anthropic] ← stopReason=${result.stopReason} in=${result.usage?.inputTokens} out=${result.usage?.outputTokens} toolCalls=${toolCalls.length}`);
+    const cacheWrite = (response.usage as { cache_creation_input_tokens?: number }).cache_creation_input_tokens ?? 0;
+    const cacheRead = (response.usage as { cache_read_input_tokens?: number }).cache_read_input_tokens ?? 0;
+    logger.info(
+      `[Anthropic] ← stopReason=${result.stopReason} in=${result.usage?.inputTokens} out=${result.usage?.outputTokens}` +
+        (cacheWrite > 0 ? ` cacheWrite=${cacheWrite}` : '') +
+        (cacheRead > 0 ? ` cacheRead=${cacheRead}` : '') +
+        ` toolCalls=${toolCalls.length}`
+    );
     logger.debug('[Anthropic] response content:', result.content);
     if (toolCalls.length > 0) logger.debug('[Anthropic] tool calls:', toolCalls);
 
@@ -129,15 +156,31 @@ export class AnthropicProvider implements LLMProvider {
    * inside a user message, matching the required injection shape.
    */
   private static convertMessages(
-    messages: LLMMessage[]
+    messages: LLMMessage[],
+    cacheBreakpointIndex?: number
   ): Anthropic.MessageParam[] {
     const result: Anthropic.MessageParam[] = [];
 
-    for (const msg of messages) {
+    for (let i = 0; i < messages.length; i++) {
+      const msg = messages[i];
+      const isBreakpoint = i === cacheBreakpointIndex;
+
       if (typeof msg.content === 'string') {
         if (msg.role === 'system') {
           // Inline system notices injected by the coordinator (e.g. tool limit reached)
-          result.push({ role: 'user', content: msg.content });
+          if (isBreakpoint) {
+            result.push({
+              role: 'user',
+              content: [{ type: 'text', text: msg.content, cache_control: { type: 'ephemeral' } }],
+            });
+          } else {
+            result.push({ role: 'user', content: msg.content });
+          }
+        } else if (isBreakpoint) {
+          result.push({
+            role: msg.role as 'user' | 'assistant',
+            content: [{ type: 'text', text: msg.content, cache_control: { type: 'ephemeral' } }],
+          });
         } else {
           result.push({
             role: msg.role as 'user' | 'assistant',
@@ -148,9 +191,16 @@ export class AnthropicProvider implements LLMProvider {
         // ContentBlock[] — used for tool_result injection
         const anthropicContent: Anthropic.ContentBlockParam[] = [];
 
-        for (const block of msg.content) {
+        for (let j = 0; j < msg.content.length; j++) {
+          const block = msg.content[j];
+          const addCache = isBreakpoint && j === msg.content.length - 1;
+
           if (block.type === 'text') {
-            anthropicContent.push({ type: 'text', text: block.content });
+            anthropicContent.push({
+              type: 'text',
+              text: block.content,
+              ...(addCache ? { cache_control: { type: 'ephemeral' as const } } : {}),
+            });
           } else if (block.type === 'tool_use') {
             anthropicContent.push({
               type: 'tool_use',
@@ -163,6 +213,7 @@ export class AnthropicProvider implements LLMProvider {
               type: 'tool_result',
               tool_use_id: block.toolUseId,
               content: block.content,
+              ...(addCache ? { cache_control: { type: 'ephemeral' as const } } : {}),
             });
           }
         }
