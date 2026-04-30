@@ -1,26 +1,41 @@
 # Default campaign templates for Masks: A New Generation.
 #
 # statePageTemplate — full content for Wiki/State/Current-Session.md.
-#   Available variables: {partyLines}, {location}, {situation}, {threads}, {lastSession}
+#   Auto-filled variables: {partyLines}, {location}, {situation}, {threads}, {lastSession}
+#
+#   Sections that require manual GM update after each session:
+#     Labels (snapshot) — Freak/Danger/Savior/Superior/Mundane per PC
+#     Active Influence   — who holds influence over whom
 #
 # partyLineTemplate — one line per PC, expanded into {partyLines}.
-#   Available variables: {name}, {wikiPath}, and any frontmatter field on the PC page
-#   (e.g. {playbook}, {labels}, {conditions}).
+#   Auto-filled: {name}, {wikiPath}
+#   From PC page frontmatter: {playbook}, {conditions}, {potential}
 
 statePageTemplate: |
-  ## Team
+  ---
+  type: knowledge
+  domain: state
+  gm_only: true
+  situation: {situation}
+  location: {location}
+  ---
+
+  Team:
   {partyLines}
 
-  ## Location
-  {location}
+  Labels (snapshot):
+  *(update manually — Freak | Danger | Savior | Superior | Mundane)*
 
-  ## Situation
-  {situation}
+  Active Influence:
+  *(update manually)*
 
-  ## Active Threads
+  Location: [[{location}]]
+
+  Situation: {situation}
+
+  Active Threads:
   {threads}
 
-  ## Last Session
-  [[{lastSession}]]
+  Last Session: {lastSession}
 
-partyLineTemplate: "- [[{wikiPath}]] {labels} {conditions} Potential: {potential_current}/5 Advances: {advances_taken}"
+partyLineTemplate: "- [[{wikiPath}]] ({playbook}) — Conditions: {conditions} | Potential: {potential}/5"
