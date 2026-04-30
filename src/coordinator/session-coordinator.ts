@@ -753,9 +753,13 @@ export class SessionCoordinator {
         break;
       }
 
-      // Tool calls are about to be dispatched — any text buffered before this point
-      // was pre-tool reasoning, not player-facing narrative. Discard it.
+      // Tool calls are about to be dispatched.
+      // Any max_tokens-buffered text was pre-tool reasoning — discard it.
+      // But text emitted alongside tool calls in this response IS player-facing narrative.
       pendingNarrative = '';
+      if (responseText) {
+        narrative += responseText;
+      }
       const assistantContent: ContentBlock[] = [];
       if (responseText) {
         assistantContent.push({ type: 'text', content: responseText });
