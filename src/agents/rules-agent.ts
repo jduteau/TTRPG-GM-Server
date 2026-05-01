@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { LLMProvider, QueryRulesInput, QueryRulesOutput } from '../types';
 import { BaseAgent } from './base-agent';
+import { logger } from '../logger';
 
 export interface RulesAgentOptions {
   gameSystem: string;
@@ -71,7 +72,7 @@ export class RulesAgent extends BaseAgent {
       return retryParsed;
     }
 
-    console.warn('[RulesAgent] ask(): malformed response after retry, returning gap');
+    logger.warn('[RulesAgent] ask(): malformed response after retry, returning gap');
     return {
       ruling: 'gap',
       answer: 'Rules agent response malformed.',
@@ -129,13 +130,13 @@ export class RulesAgent extends BaseAgent {
 
   private static loadRulesText(rulesDir: string): string {
     if (!fs.existsSync(rulesDir)) {
-      console.warn(`[RulesAgent] Rules directory not found: ${rulesDir}`);
+      logger.warn(`[RulesAgent] Rules directory not found: ${rulesDir}`);
       return '(No rules documents provided.)';
     }
 
     const files = fs.readdirSync(rulesDir).filter((f) => f.endsWith('.md'));
     if (files.length === 0) {
-      console.warn(`[RulesAgent] No .md files found in: ${rulesDir}`);
+      logger.warn(`[RulesAgent] No .md files found in: ${rulesDir}`);
       return '(No rules documents provided.)';
     }
 

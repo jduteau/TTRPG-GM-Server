@@ -348,14 +348,17 @@ export class SessionCoordinator {
     runtime: SessionRuntime,
     turn: number,
   ): Promise<import('../types').QueryRulesOutput> {
+    logger.info(`[Coordinator] query_rules turn=${turn} question="${question.slice(0, 120)}${question.length > 120 ? '…' : ''}"`)
     let result: import('../types').QueryRulesOutput;
     try {
       result = await runtime.rulesAgent.ask({ question });
     } catch (err) {
-      console.error('[SessionCoordinator] rules agent failed:', err);
+      logger.error('[SessionCoordinator] rules agent failed:', err);
       const errMsg = err instanceof Error ? err.message : String(err);
       return { ruling: 'gap', answer: `Rules agent error: ${errMsg}` };
     }
+
+    logger.info(`[Coordinator] query_rules result ruling=${result.ruling} ruleSection=${result.ruleSection ?? 'n/a'}`);
 
     if (result.ruling !== 'found') {
       const pending: PendingRuling = {
