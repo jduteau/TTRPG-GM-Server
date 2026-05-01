@@ -68,6 +68,8 @@ export interface LLMProviderConfig {
   model: string;
   temperature?: number;
   maxTokens?: number;
+  /** Request timeout in milliseconds. Defaults to 120 000 ms (2 minutes). */
+  timeoutMs?: number;
 }
 
 // ============================================================================

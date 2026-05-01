@@ -1,4 +1,4 @@
-import Anthropic from '@anthropic-ai/sdk';
+import Anthropic, { APIConnectionTimeoutError } from '@anthropic-ai/sdk';
 import { LLMMessage, LLMProvider, LLMProviderConfig, LLMRequest, LLMResponse, ToolCall } from '../types';
 import { logger } from '../logger';
 
@@ -6,6 +6,8 @@ import { logger } from '../logger';
 const MAX_RETRIES = 3;
 /** Base delay (ms) for exponential backoff. */
 const BASE_DELAY_MS = 500;
+/** Default request timeout (ms). Anthropic SDK default is 10 min — too long for hung streams. */
+const DEFAULT_TIMEOUT_MS = 120000;
 
 /**
  * Anthropic Messages API provider.
@@ -29,7 +31,12 @@ export class AnthropicProvider implements LLMProvider {
   constructor(config: LLMProviderConfig) {
     this.config = config;
     // maxRetries: 0 — our withRetry() wrapper owns all retry logic
-    this.client = new Anthropic({ apiKey: config.apiKey, maxRetries: 0 });
+    // timeout: explicit ceiling so hung streams don't block indefinitely
+    this.client = new Anthropic({
+      apiKey: config.apiKey,
+      maxRetries: 0,
+      timeout: config.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    });
   }
 
   async complete(request: LLMRequest): Promise<LLMResponse> {
@@ -270,10 +277,15 @@ export class AnthropicProvider implements LLMProvider {
         return await fn();
       } catch (err) {
         lastError = err;
-        const status = (err as { status?: number }).status;
-        if (status === undefined || (status < 429 && status !== 408)) {
-          // Non-retryable (e.g. 400 bad request)
-          throw err;
+        // APIConnectionTimeoutError has no HTTP status but is always retryable.
+        if (err instanceof APIConnectionTimeoutError) {
+          logger.warn(`[Anthropic] request timed out (attempt ${attempt + 1}/${MAX_RETRIES}), retrying…`);
+        } else {
+          const status = (err as { status?: number }).status;
+          if (status === undefined || (status < 429 && status !== 408)) {
+            // Non-retryable (e.g. 400 bad request)
+            throw err;
+          }
         }
         if (attempt === MAX_RETRIES - 1) break;
 
@@ -286,6 +298,7 @@ export class AnthropicProvider implements LLMProvider {
         }
         // Jitter: ±20%
         delayMs = delayMs * (0.8 + Math.random() * 0.4);
+        logger.warn(`[Anthropic] retrying in ${Math.round(delayMs)}ms…`);
         await new Promise((resolve) => setTimeout(resolve, delayMs));
       }
     }

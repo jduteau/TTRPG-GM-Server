@@ -8,6 +8,7 @@ llm:
   model: "claude-opus-4-5"
   temperature: 0.8
   maxTokens: 4096
+  timeoutMs: 120000
   agents:
     rules:
       temperature: 0.2
