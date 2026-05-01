@@ -175,7 +175,7 @@ export class AnthropicProvider implements LLMProvider {
       if (typeof msg.content === 'string') {
         if (msg.role === 'system') {
           // Inline system notices injected by the coordinator (e.g. tool limit reached)
-          if (isBreakpoint) {
+          if (isBreakpoint && msg.content.length > 0) {
             result.push({
               role: 'user',
               content: [{ type: 'text', text: msg.content, cache_control: { type: 'ephemeral' } }],
@@ -183,7 +183,7 @@ export class AnthropicProvider implements LLMProvider {
           } else {
             result.push({ role: 'user', content: msg.content });
           }
-        } else if (isBreakpoint) {
+        } else if (isBreakpoint && msg.content.length > 0) {
           result.push({
             role: msg.role as 'user' | 'assistant',
             content: [{ type: 'text', text: msg.content, cache_control: { type: 'ephemeral' } }],
@@ -206,7 +206,7 @@ export class AnthropicProvider implements LLMProvider {
             anthropicContent.push({
               type: 'text',
               text: block.content,
-              ...(addCache ? { cache_control: { type: 'ephemeral' as const } } : {}),
+              ...(addCache && block.content.length > 0 ? { cache_control: { type: 'ephemeral' as const } } : {}),
             });
           } else if (block.type === 'tool_use') {
             anthropicContent.push({
