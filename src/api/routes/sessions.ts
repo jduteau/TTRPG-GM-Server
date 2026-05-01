@@ -23,14 +23,77 @@ const SubmitTurnSchema = z.object({
   input: z.string().min(1),
 });
 
-// POST /sessions
+// POST /sessions  →  text/event-stream (SSE)
+//
+// Events emitted during session start:
+//   event: segment   data: TurnSegment (roll or text from the opening GM narrative)
+//   event: done      data: { sessionId, sessionNumber, wikiStats }
+//   event: error     data: { error: string }  (only if an error occurs after headers are sent)
+//
+// Using SSE prevents nginx proxy_read_timeout from firing during the rules summary
+// generation, NPC pre-warming, and opening LLM call.
 sessionsRouter.post('/', async (req: Request, res: Response, next: NextFunction) => {
+  // Validate input before opening the SSE stream so we can still return a normal 4xx.
+  let body: { campaignId: string; sessionInstructions?: string };
   try {
-    const body = StartSessionSchema.parse(req.body);
-    const result = await coordinator.startSession(body.campaignId, body.sessionInstructions);
-    res.status(201).json(result);
+    body = StartSessionSchema.parse(req.body);
   } catch (err) {
-    next(err);
+    return next(err);
+  }
+
+  // Open the SSE stream.
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no'); // Prevent nginx from buffering SSE
+  res.flushHeaders();
+
+  // Escape all non-ASCII characters as \uXXXX so the SSE stream is pure ASCII.
+  const safeJson = (data: unknown): string =>
+    JSON.stringify(data).replace(/[\u0080-\uFFFF]/g, (ch) =>
+      '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0'),
+    );
+
+  const writeEvent = (event: string, data: unknown): void => {
+    res.write(`event: ${event}\ndata: ${safeJson(data)}\n\n`);
+  };
+
+  let deltaCount = 0;
+  let segmentCount = 0;
+
+  const writeSegment = (segment: import('../../types').TurnSegment): void => {
+    if (segment.type === 'text_delta') {
+      deltaCount++;
+      if (deltaCount % 20 === 1) {
+        logger.debug(`[SSE] start text_delta #${deltaCount} campaignId=${body.campaignId} sample="${segment.content.slice(0, 30).replace(/\n/g, '\\n')}"`);
+      }
+    } else {
+      segmentCount++;
+      if (segment.type === 'text') {
+        logger.info(`[SSE] start text campaignId=${body.campaignId} length=${segment.content.length} after=${deltaCount} deltas`);
+        deltaCount = 0;
+      } else if (segment.type === 'roll') {
+        logger.info(`[SSE] start roll campaignId=${body.campaignId} expression=${segment.expression} total=${segment.total}`);
+      }
+    }
+    writeEvent('segment', segment);
+  };
+
+  // Heartbeat to prevent nginx proxy_read_timeout during long LLM/NPC pre-warm calls.
+  const heartbeat = setInterval(() => {
+    res.write(': heartbeat\n\n');
+  }, 20_000);
+
+  try {
+    const result = await coordinator.startSession(body.campaignId, body.sessionInstructions, writeSegment);
+    logger.info(`[SSE] start done campaignId=${body.campaignId} sessionId=${result.sessionId} totalSegments=${segmentCount}`);
+    writeEvent('done', { sessionId: result.sessionId, sessionNumber: result.sessionNumber, wikiStats: result.wikiStats });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Internal server error';
+    writeEvent('error', { error: message });
+  } finally {
+    clearInterval(heartbeat);
+    res.end();
   }
 });
 

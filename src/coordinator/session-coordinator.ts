@@ -923,7 +923,7 @@ export class SessionCoordinator {
    * Starts a new session for a campaign.
    * Spec §10.1.
    */
-  async startSession(campaignId: string, instructions?: string): Promise<SessionStartResult> {
+  async startSession(campaignId: string, instructions?: string, onSegment?: (s: TurnSegment) => void): Promise<SessionStartResult> {
     const campaign = this.campaignRepo.getById(campaignId);
     if (!campaign) throw new Error(`Campaign not found: ${campaignId}`);
 
@@ -1035,7 +1035,7 @@ export class SessionCoordinator {
       'A new session is beginning. Greet the player and set the scene.',
       runtime,
       sessionId,
-      (s) => openingSegments.push(s),
+      (s) => { openingSegments.push(s); onSegment?.(s); },
       openingTurnId,
     );
 
