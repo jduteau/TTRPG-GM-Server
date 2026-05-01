@@ -870,15 +870,30 @@ export class SessionCoordinator {
       ...toSummarise,
       {
         role: 'user',
-        content:
-          'Please provide a brief summary (max 200 words) of the conversation so far, covering key events and decisions.',
+        content: `You are acting as a continuity archivist. Produce a structured GM reference summary of everything that has been firmly established in the conversation above. Be precise and exhaustive — this summary will replace the raw history and must allow a GM to continue the session without any continuity errors.
+
+Use exactly this format:
+
+## ESTABLISHED FACTS (do not contradict these)
+- List every hard fact: NPC deaths and how they occurred, NPC current whereabouts/status, travel times and distances between named locations, items found or lost, promises made, rules rulings made this session.
+
+## CHRONOLOGICAL EVENT LOG
+- Bullet each significant event in the order it occurred. Include who was present, what happened, and the outcome.
+
+## CURRENT STATE
+- PC location and immediate situation
+- Active quest / objective and its current status
+- Any unresolved threads or pending decisions
+
+Be factual and terse. Do not speculate or add flavour.`,
       },
     ];
 
     runtime.gmAgent.restoreHistory(summarisationHistory);
     let summary = '';
     try {
-      const response = await runtime.gmAgent.think([]);
+      // Temperature 0 for deterministic fact extraction — no creative drift.
+      const response = await runtime.gmAgent.think([], undefined, 0);
       summary = typeof response.content === 'string' ? response.content : '';
     } catch (err) {
       console.error('[SessionCoordinator] History summarisation failed:', err);

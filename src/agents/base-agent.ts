@@ -38,13 +38,17 @@ export abstract class BaseAgent {
    * Sends a message to the LLM with the current history and returns the response.
    * The caller (Session Coordinator) is responsible for appending the user message
    * to history before calling think(), and for appending the response afterward.
+   *
+   * @param overrideTools   Replace the default tool set (pass [] for no tools).
+   * @param onTextDelta     Streaming callback for text tokens.
+   * @param overrideTemperature  Override the agent's configured temperature for this call.
    */
-  async think(overrideTools?: LLMTool[], onTextDelta?: (delta: string) => void): Promise<LLMResponse> {
+  async think(overrideTools?: LLMTool[], onTextDelta?: (delta: string) => void, overrideTemperature?: number): Promise<LLMResponse> {
     const request: LLMRequest = {
       messages: this.history,
       tools: overrideTools ?? this.tools,
       maxTokens: this.maxTokens,
-      temperature: this.temperature,
+      temperature: overrideTemperature ?? this.temperature,
       systemPrompt: this.systemPrompt,
       ...(onTextDelta ? { onTextDelta } : {}),
     };

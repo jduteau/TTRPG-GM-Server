@@ -21,7 +21,7 @@ llm:
 session:
   maxToolCallsPerTurn: 10
   maxNpcAgentsPerTurn: 3
-  gmHistoryWindowSize: 20
+  gmHistoryWindowSize: 50
   rulesContextLimit: 80000
 
 wiki:
