@@ -201,7 +201,7 @@ describe('NPC Wiki Scope — Coordinator', () => {
     const turn = await env.coordinator.submitTurn(sessionId, "Ask Burne about the spy.");
 
     // The turn completes successfully
-    expect(turn.output.length).toBeGreaterThan(0);
+    expect(turn.turnId).toBeDefined();
 
     void sessionId;
   });

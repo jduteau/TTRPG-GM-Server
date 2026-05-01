@@ -89,7 +89,6 @@ describe('WikiIndex', () => {
     it('returns empty briefing when state page is missing (does not throw)', () => {
       const index = buildFixtureIndex();
       const briefing = index.sessionBriefing({
-        campaignId: 'camp-1',
         statePagePath: 'Wiki/State/Nonexistent-State',
       });
       expect(briefing.partyMembers).toEqual([]);
@@ -101,7 +100,6 @@ describe('WikiIndex', () => {
       const index = buildFixtureIndex();
       // Current-Session.md links to [[Aerin]] (entity-type: pc)
       const briefing = index.sessionBriefing({
-        campaignId: 'camp-1',
         statePagePath: 'Wiki/State/Current-Session',
       });
 
@@ -117,7 +115,6 @@ describe('WikiIndex', () => {
       // Current-Session.md has location: "Waterdeep Market District"
       // The location page links to [[Burne]] and [[Zara]] (NPCs)
       const briefing = index.sessionBriefing({
-        campaignId: 'camp-1',
         statePagePath: 'Wiki/State/Current-Session',
       });
       // suggestedPrewarms should include NPCs linked from the location page
@@ -132,7 +129,6 @@ describe('WikiIndex', () => {
       const restrictedIndex = new WikiIndex(VAULT, ['Wiki/PCs/**']);
       restrictedIndex.rebuild();
       const briefing = restrictedIndex.sessionBriefing({
-        campaignId: 'camp-1',
         statePagePath: 'Wiki/State/Current-Session',
       });
       // Aerin page excluded → fallback PcSnapshot with empty fields

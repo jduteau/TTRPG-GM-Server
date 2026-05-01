@@ -561,7 +561,10 @@ export class SessionCoordinator {
       npcToolCallCount += npcToolCalls.length;
     }
 
-    // Memory consolidation after each query_npc
+    // Memory consolidation after each query_npc.
+    // consolidateMemory() uses a watermark so it only sees the messages from this
+    // specific exchange — not the full session history — preventing hallucination.
+    // Each meaningful exchange appends its own memory row; replaceForNpc is no longer needed.
     try {
       const memorySummary = await npcAgent.consolidateMemory();
       if (!memorySummary.skip && memorySummary.memory) {
@@ -1350,23 +1353,11 @@ Be factual and terse. Do not speculate or add flavour.`,
     );
     writeup.openThreads = writeup.openThreads.map((t) => GmAgent.sanitiseOutput(t).sanitised);
 
-    // Step 2: Retire all active NPCs
+    // Step 2: Retire all active NPCs — update status only.
+    // Memory consolidation already happened after each query_npc call during the session;
+    // calling it again here would produce duplicate memory rows.
     for (const [npcId, npcAgent] of runtime.activeNpcs) {
       try {
-        const memorySummary = await npcAgent.consolidateMemory();
-        if (!memorySummary.skip && memorySummary.memory) {
-          this.npcMemoryRepo.append({
-            id: crypto.randomUUID(),
-            campaignId: runtime.campaignId,
-            sessionId,
-            npcId,
-            npcName: npcAgent.npcName,
-            memory: memorySummary.memory,
-            importance: memorySummary.importance ?? 'minor',
-            incorporated: false,
-            createdAt: new Date().toISOString(),
-          });
-        }
         const npcChange = writeup.npcChanges.find(
           (c) => c.npcId === npcId || c.npcName.toLowerCase() === npcAgent.npcName.toLowerCase(),
         );

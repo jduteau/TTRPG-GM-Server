@@ -228,6 +228,7 @@ describe('NpcAgent', () => {
       });
       const provider = makeMockProvider([textResponse(json)]);
       const agent = new NpcAgent(provider, makeNpcContext());
+      agent.appendToHistory({ role: 'user', content: 'Have you seen the merchant?' });
 
       const result = await agent.consolidateMemory();
 
@@ -244,6 +245,7 @@ describe('NpcAgent', () => {
       });
       const provider = makeMockProvider([textResponse(json)]);
       const agent = new NpcAgent(provider, makeNpcContext());
+      agent.appendToHistory({ role: 'user', content: 'Tell me about the smugglers.' });
 
       const result = await agent.consolidateMemory();
 
@@ -254,6 +256,7 @@ describe('NpcAgent', () => {
       const json = '```json\n{"skip":true}\n```';
       const provider = makeMockProvider([textResponse(json)]);
       const agent = new NpcAgent(provider, makeNpcContext());
+      agent.appendToHistory({ role: 'user', content: 'Hello.' });
 
       const result = await agent.consolidateMemory();
 
@@ -263,6 +266,7 @@ describe('NpcAgent', () => {
     it('returns {skip:true} and does not throw on malformed response', async () => {
       const provider = makeMockProvider([textResponse('not valid json { ]]')]);
       const agent = new NpcAgent(provider, makeNpcContext());
+      agent.appendToHistory({ role: 'user', content: 'Hello.' });
 
       const result = await agent.consolidateMemory();
 
@@ -289,6 +293,7 @@ describe('NpcAgent', () => {
     it('sends no tools to the provider during consolidation', async () => {
       const provider = makeMockProvider([textResponse('{"skip":true}')]);
       const agent = new NpcAgent(provider, makeNpcContext());
+      agent.appendToHistory({ role: 'user', content: 'Hello.' });
 
       await agent.consolidateMemory();
 
@@ -300,6 +305,9 @@ describe('NpcAgent', () => {
       const provider = makeMockProvider([textResponse('{"skip":true}')]);
       const agent = new NpcAgent(provider, makeNpcContext());
 
+      // Add a message so the delta is non-empty
+      agent.appendToHistory({ role: 'user', content: 'Do you know anything?' });
+
       await agent.consolidateMemory();
 
       const req = (provider.complete as jest.Mock).mock.calls[0][0] as LLMRequest;
@@ -308,6 +316,58 @@ describe('NpcAgent', () => {
       expect(lastMsg.content).toContain('meaningful');
       expect(lastMsg.content).toContain('minor');
       expect(lastMsg.content).toContain('major');
+    });
+
+    it('returns {skip:true} without calling provider when delta is empty', async () => {
+      const provider = makeMockProvider([]);
+      const agent = new NpcAgent(provider, makeNpcContext());
+      // No history appended — watermark === history.length === 0
+
+      const result = await agent.consolidateMemory();
+
+      expect(result.skip).toBe(true);
+      expect((provider.complete as jest.Mock).mock.calls).toHaveLength(0);
+    });
+
+    it('only sends delta messages (since last consolidation) to provider', async () => {
+      const memJson = JSON.stringify({ skip: false, memory: 'First exchange.', importance: 'minor' });
+      const skipJson = JSON.stringify({ skip: true });
+      const provider = makeMockProvider([textResponse(memJson), textResponse(skipJson)]);
+      const agent = new NpcAgent(provider, makeNpcContext());
+
+      // First exchange
+      agent.appendToHistory({ role: 'user', content: 'Hello Burne.' });
+      agent.appendToHistory({ role: 'assistant', content: 'Hello traveller.' });
+      await agent.consolidateMemory(); // watermark advances to 2
+
+      // Second exchange
+      agent.appendToHistory({ role: 'user', content: 'Goodbye.' });
+      agent.appendToHistory({ role: 'assistant', content: 'Safe travels.' });
+      await agent.consolidateMemory();
+
+      // Second consolidation should only see the 2 new messages + prompt (not 4 + prompt)
+      const secondReq = (provider.complete as jest.Mock).mock.calls[1][0] as LLMRequest;
+      // messages = [user: 'Goodbye.', assistant: 'Safe travels.', user: consolidationPrompt]
+      expect(secondReq.messages).toHaveLength(3);
+      expect(secondReq.messages[0]!.content).toBe('Goodbye.');
+    });
+
+    it('watermark does not advance on skip', async () => {
+      const skipJson = JSON.stringify({ skip: true });
+      const memJson = JSON.stringify({ skip: false, memory: 'Something happened.', importance: 'minor' });
+      const provider = makeMockProvider([textResponse(skipJson), textResponse(memJson)]);
+      const agent = new NpcAgent(provider, makeNpcContext());
+
+      agent.appendToHistory({ role: 'user', content: 'A.' });
+      agent.appendToHistory({ role: 'assistant', content: 'B.' });
+      await agent.consolidateMemory(); // skip — watermark stays at 0
+
+      agent.appendToHistory({ role: 'user', content: 'C.' });
+      await agent.consolidateMemory(); // should see all 3 messages (from watermark 0)
+
+      const secondReq = (provider.complete as jest.Mock).mock.calls[1][0] as LLMRequest;
+      // messages = [A, B, C, consolidationPrompt]
+      expect(secondReq.messages).toHaveLength(4);
     });
   });
 });

@@ -124,37 +124,48 @@ describe('NPC Memory Lifecycle', () => {
     expect(forB[0]!.npcName).toBe('Zara');
   });
 
-  it('consolidateMemory() is called for each active NPC on session end', async () => {
+  it('endSession does not add duplicate memories for active NPCs', async () => {
     const spawnToolId = 'tool-sp-1';
 
     const env = buildTestEnv([
       ...START_RESPONSES,
-      // Turn: spawn Burne
+      // Turn: spawn Burne then finish
       toolUseResp(spawnToolId, 'spawn_npc', { name: 'Burne' }),
       textResp('Burne enters.'),
-      // endSession: writeup, then Burne consolidateMemory
+      // endSession: writeup only — no consolidation call expected
       textResp(writeupJson('dynamic')),
-      textResp('{"skip":false,"memory":"Helped the party.","importance":"minor"}'),
     ]);
     env.campaignRepo.create(makeCampaign('c1'));
 
     const { sessionId } = await env.coordinator.startSession('c1');
     await env.coordinator.submitTurn(sessionId, 'Look for Burne.');
+
+    // Inject one memory for Burne (as if written during a query_npc turn)
+    const npcRow = env.db
+      .prepare("SELECT id FROM npcs WHERE campaign_id = 'c1'")
+      .get() as { id: string } | undefined;
+    expect(npcRow).toBeDefined();
+    env.npcMemoryRepo.append({
+      id: 'mem-burne',
+      campaignId: 'c1',
+      sessionId,
+      npcId: npcRow!.id,
+      npcName: 'Burne',
+      memory: 'Helped the party.',
+      importance: 'minor',
+      incorporated: false,
+      createdAt: new Date().toISOString(),
+    });
+
     await env.coordinator.endSession(sessionId);
 
-    // A memory from Burne's retirement consolidation should exist
-    const allMemories = env.npcMemoryRepo.getUnincorporatedForSession(sessionId);
-    // All should be marked incorporated after endSession
-    expect(allMemories).toHaveLength(0);
-
-    // Verify via DB that memory was written and incorporated
+    // endSession must not call consolidateMemory again — still exactly 1 memory, now incorporated
     const rows = env.db
       .prepare("SELECT * FROM npc_memories WHERE session_id = ?")
       .all(sessionId) as Array<{ npc_name: string; memory: string; incorporated: number }>;
-    expect(rows.length).toBeGreaterThan(0);
-    const burneMemory = rows.find((r) => r.npc_name === 'Burne');
-    expect(burneMemory).toBeDefined();
-    expect(burneMemory!.incorporated).toBe(1);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.npc_name).toBe('Burne');
+    expect(rows[0]!.incorporated).toBe(1);
   });
 
   it('resumeSession passes prior session memories to NPC agent via context assembly', async () => {

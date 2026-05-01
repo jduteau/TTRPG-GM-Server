@@ -3,6 +3,11 @@ import { NpcMemoryRecord } from '../../types';
 
 export interface NpcMemoryRepository {
   append(memory: NpcMemoryRecord): void;
+  /**
+   * Replaces any existing unincorporated memory for this NPC+session with the new record.
+   * Use this for per-turn consolidation so only the latest (most complete) summary is kept.
+   */
+  replaceForNpc(memory: NpcMemoryRecord): void;
   getForSession(npcId: string, sessionId: string): NpcMemoryRecord[];
   getUnincorporatedForSession(sessionId: string): NpcMemoryRecord[];
   markAllIncorporated(sessionId: string): void;
@@ -64,6 +69,37 @@ export class SqliteNpcMemoryRepository implements NpcMemoryRepository {
         memory.incorporated ? 1 : 0,
         memory.createdAt,
       );
+  }
+
+  replaceForNpc(memory: NpcMemoryRecord): void {
+    // Delete any existing unincorporated rows for this NPC in this session, then insert.
+    // This ensures only the latest (most complete) consolidation summary is kept per NPC per session.
+    const replace = this.db.transaction(() => {
+      this.db
+        .prepare(
+          `DELETE FROM npc_memories
+           WHERE npc_id = ? AND session_id = ? AND incorporated = 0`,
+        )
+        .run(memory.npcId, memory.sessionId);
+      this.db
+        .prepare(
+          `INSERT INTO npc_memories
+             (id, campaign_id, session_id, npc_id, npc_name, memory, importance, incorporated, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          memory.id,
+          memory.campaignId,
+          memory.sessionId,
+          memory.npcId,
+          memory.npcName,
+          memory.memory,
+          memory.importance,
+          memory.incorporated ? 1 : 0,
+          memory.createdAt,
+        );
+    });
+    replace();
   }
 
   getForSession(npcId: string, sessionId: string): NpcMemoryRecord[] {

@@ -73,9 +73,9 @@ describe('Session Lifecycle', () => {
     expect(turnSegments).toEqual(expect.arrayContaining([{ type: 'text', content: 'The merchant eyes you suspiciously.' }]));
     expect(turn.turnNumber).toBe(1);
 
-    // Turn row was persisted
+    // Turn row was persisted (startSession also writes turn 0 with player_input=null)
     const rows = env.db
-      .prepare("SELECT * FROM turns WHERE session_id = ?")
+      .prepare("SELECT * FROM turns WHERE session_id = ? AND player_input IS NOT NULL")
       .all(sessionId) as Array<{ player_input: string; gm_output: string; turn_number: number }>;
     expect(rows).toHaveLength(1);
     expect(rows[0]!.player_input).toBe('I approach the merchant.');
@@ -238,26 +238,35 @@ describe('Session Lifecycle', () => {
     expect(result.recapMarkdown).toContain('Burne');
   });
 
-  it('endSession retires NPC agents BEFORE compiling recap', async () => {
-    // Verify order: retirement (consolidateMemory) happens before recap generation.
-    // We test this by checking that any memory written during retirement appears in the recap.
-    const spawnToolId = 'tool-spawn-2';
+  it('endSession recap includes NPC memories written during the session', async () => {
+    // Memories are written per query_npc turn (not at retirement).
+    // Inject one directly — verify it appears in the recap produced by endSession.
     const consolidationMemory = 'Burne shared a secret about the Shadow Council.';
 
     const env = buildTestEnv([
       ...START_RESPONSES,
-      toolUseResp(spawnToolId, 'spawn_npc', { name: 'Burne' }),
-      textResp('Burne nods.'),
       textResp(writeupJson('dynamic')),
-      textResp(JSON.stringify({ skip: false, memory: consolidationMemory, importance: 'major' })),
     ]);
     env.campaignRepo.create(makeCampaign('c1'));
 
     const { sessionId } = await env.coordinator.startSession('c1');
-    await env.coordinator.submitTurn(sessionId, 'Ask Burne about the council.');
+
+    // Inject a memory as if written during a query_npc turn
+    env.npcMemoryRepo.append({
+      id: 'mem-order',
+      campaignId: 'c1',
+      sessionId,
+      npcId: 'npc-burne',
+      npcName: 'Burne',
+      memory: consolidationMemory,
+      importance: 'major',
+      incorporated: false,
+      createdAt: new Date().toISOString(),
+    });
+
     const result = await env.coordinator.endSession(sessionId);
 
-    // Memory from retirement must appear in recap (proves retirement ran before recap compile)
+    // Memory written before endSession must appear in recap (proves it was compiled)
     expect(result.recapMarkdown).toContain(consolidationMemory);
   });
 

@@ -92,18 +92,14 @@ export function buildTestConfig(overrides?: Partial<AppConfig['session']>): AppC
 // ── Campaign fixture ──────────────────────────────────────────────────────────
 
 export const BASE_CONFIG: CampaignConfig = {
-  vaultPath: FIXTURE_VAULT,
-  statePagePath: 'Wiki/State/Current-Session',
   statePageTemplate: '',
   partyLineTemplate: '- [[{wikiPath}]] — {hp_current}/{hp_max} HP',
-  setting: 'Waterdeep',
 };
 
 export function makeCampaign(id = 'camp-1'): Campaign {
   return {
     id,
     name: 'Test Campaign',
-    setting: 'Waterdeep',
     rulesSystem: 'D&D 5e',
     createdAt: '2026-01-01T00:00:00.000Z',
     configJson: BASE_CONFIG,
@@ -198,6 +194,9 @@ export function buildTestEnv(
   const npcRepo = new SqliteNpcRepository(db);
   const npcMemoryRepo = new SqliteNpcMemoryRepository(db);
   const wikiIndexes = new Map<string, WikiIndex>();
+  // Pre-inject the fixture vault so startSession uses it for any campaign id.
+  // Tests can overwrite the entry before calling startSession if needed.
+  wikiIndexes.set('c1', new WikiIndex(FIXTURE_VAULT));
   const config = buildTestConfig(sessionCfg);
 
   const provider = makeQueuedProvider(responses);

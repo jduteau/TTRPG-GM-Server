@@ -141,7 +141,9 @@ describe('AnthropicProvider', () => {
         systemPrompt: 'Be helpful.',
       });
 
-      expect(capturedBody['system']).toBe('Be helpful.');
+      expect(capturedBody['system']).toEqual([
+        { type: 'text', text: 'Be helpful.', cache_control: { type: 'ephemeral' } },
+      ]);
       // system must NOT appear as a message role in the messages array
       const msgs = capturedBody['messages'] as Array<{ role: string }>;
       expect(msgs.every((m) => m.role !== 'system')).toBe(true);

@@ -459,6 +459,45 @@ describe('NpcMemoryRepository', () => {
     const all = repo.getForSession('npc-1', 'sess-1');
     expect(all.every((m) => m.incorporated)).toBe(true);
   });
+
+  it('replaceForNpc() replaces existing unincorporated row and inserts new one', () => {
+    repo.append(makeNpcMemory('mem-1', 'npc-1', 'sess-1'));
+
+    // Second consolidation for the same NPC/session — should replace mem-1
+    repo.replaceForNpc({
+      ...makeNpcMemory('mem-2', 'npc-1', 'sess-1'),
+      memory: 'Updated summary with more detail.',
+      importance: 'major',
+    });
+
+    const results = repo.getForSession('npc-1', 'sess-1');
+    expect(results).toHaveLength(1);
+    expect(results[0]!.id).toBe('mem-2');
+    expect(results[0]!.memory).toBe('Updated summary with more detail.');
+  });
+
+  it('replaceForNpc() does not remove incorporated rows for the same NPC', () => {
+    // An already-incorporated memory from a prior session end must survive
+    repo.append({ ...makeNpcMemory('mem-old', 'npc-1', 'sess-1'), incorporated: true });
+
+    repo.replaceForNpc(makeNpcMemory('mem-new', 'npc-1', 'sess-1'));
+
+    const all = repo.getForSession('npc-1', 'sess-1');
+    expect(all).toHaveLength(2);
+    const ids = all.map((m) => m.id);
+    expect(ids).toContain('mem-old');
+    expect(ids).toContain('mem-new');
+  });
+
+  it('replaceForNpc() only replaces rows for the matching NPC, not others in the session', () => {
+    repo.append(makeNpcMemory('mem-npc1', 'npc-1', 'sess-1'));
+    repo.append(makeNpcMemory('mem-npc2', 'npc-2', 'sess-1'));
+
+    repo.replaceForNpc({ ...makeNpcMemory('mem-npc1-v2', 'npc-1', 'sess-1'), memory: 'Updated.' });
+
+    expect(repo.getForSession('npc-1', 'sess-1')).toHaveLength(1);
+    expect(repo.getForSession('npc-2', 'sess-1')).toHaveLength(1); // untouched
+  });
 });
 
 // ---------------------------------------------------------------------------
