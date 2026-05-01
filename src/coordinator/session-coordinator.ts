@@ -1259,6 +1259,29 @@ Be factual and terse. Do not speculate or add flavour.`,
     if (!session) throw new Error(`Session record not found: ${sessionId}`);
 
     // Step 1: Prompt GM for SessionWriteup JSON (up to 3 attempts)
+    //
+    // The GM agent's in-memory history is a compressed sliding window — turns
+    // that were summarised earlier are no longer present verbatim. Rebuild the
+    // history from the full turn transcript persisted in the DB so the writeup
+    // covers every turn of the session, not just those since the last compression.
+    const db = this.getDb(runtime.campaignId);
+    const allTurnRows = db
+      .prepare(`SELECT turn_number, player_input, gm_output FROM turns WHERE session_id = ? ORDER BY turn_number`)
+      .all(sessionId) as Array<{ turn_number: number; player_input: string | null; gm_output: string }>;
+
+    const fullTranscript: LLMMessage[] = [];
+    for (const row of allTurnRows) {
+      if (row.player_input) {
+        fullTranscript.push({ role: 'user', content: row.player_input });
+      }
+      if (row.gm_output) {
+        fullTranscript.push({ role: 'assistant', content: row.gm_output });
+      }
+    }
+    // Replace the compressed window with the full session transcript so the
+    // writeup call sees every player input and GM response.
+    runtime.gmAgent.restoreHistory(fullTranscript);
+
     const writeupPrompt =
       'The session has ended. Produce a structured writeup as JSON only:\n' +
       '{\n' +
@@ -1353,7 +1376,6 @@ Be factual and terse. Do not speculate or add flavour.`,
     }
 
     // Step 3: Compile recap data from DB
-    const db = this.getDb(runtime.campaignId);
     const campaign = this.campaignRepo.getById(runtime.campaignId);
 
     const npcMemories = this.npcMemoryRepo.getUnincorporatedForSession(sessionId);
@@ -1387,24 +1409,14 @@ Be factual and terse. Do not speculate or add flavour.`,
       createdAt: r.created_at,
     }));
 
-    const turnRows = db
-      .prepare(`SELECT * FROM turns WHERE session_id = ? ORDER BY turn_number`)
-      .all(sessionId) as Array<{
-        id: string;
-        session_id: string;
-        turn_number: number;
-        player_input: string | null;
-        gm_output: string;
-        created_at: string;
-      }>;
-    const turns: TurnRecord[] = turnRows.map((r) => ({
-      id: r.id,
-      sessionId: r.session_id,
+    const turns: TurnRecord[] = allTurnRows.map((r) => ({
+      id: '',
+      sessionId,
       turnNumber: r.turn_number,
       playerInput: r.player_input,
       gmOutput: r.gm_output,
       rolls: [],
-      createdAt: r.created_at,
+      createdAt: '',
     }));
 
     const recapMarkdown = generateRecap({
