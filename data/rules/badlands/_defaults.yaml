@@ -1,0 +1,50 @@
+# Default campaign templates for Badlands (Ironsworn-flavored solo play).
+#
+# statePageTemplate — full content for Wiki/State/Current-Session.md.
+#   Auto-filled variables: {partyLines}, {situation}, {threads}, {lastSession}
+#   {threads} is populated from the session writeup's open narrative threads;
+#   use it for Active Vows (one bullet per vow, e.g. "- Find Cassidy (Epic) — 3/10").
+#
+#   Sections that require manual GM update after each session:
+#     Active Bonds   — NPC bonds forged or broken
+#     Active Threats — dangers currently in play
+#     updated        — current date
+#
+# partyLineTemplate — one block per PC (Badlands is a solo game: one PC).
+#   Expanded into {partyLines} inside statePageTemplate.
+#   Auto-filled: {name}, {wikiPath}
+#   From PC page frontmatter: {lastLocation}, {health}, {spirit}, {supply},
+#                              {momentum}, {momentumReset}, {debilities}, {banes},
+#                              {companionLine}
+
+statePageTemplate: |
+  ---
+  type: knowledge
+  domain: state
+  confidence: established
+  updated: "*(update manually)*"
+  ---
+
+  {partyLines}
+
+  Active Vows:
+  {threads}
+
+  Active Bonds:
+  *(update manually)*
+
+  Active Threats:
+  *(update manually)*
+
+  Situation: {situation}
+
+  Last Session: {lastSession}
+
+partyLineTemplate: |
+  PC: [[{wikiPath}]] — last location: {lastLocation}
+    Tracks:
+      Health: {health}/5 | Spirit: {spirit}/5 | Supply: {supply}/5
+      Momentum: {momentum} (max 10, reset {momentumReset})
+    Debilities: {debilities}
+    Banes: {banes}
+    Companion: {companionLine}
