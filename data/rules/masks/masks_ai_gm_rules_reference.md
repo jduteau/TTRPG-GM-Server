@@ -181,7 +181,7 @@ Conditions can also be cleared through certain move results: comfort or support 
 
 ## 7. THE BASIC MOVES
 
-Every PC can use all seven basic moves from the start of play.
+Every PC can use all seven basic moves from the start of play.  For all moves, a miss (6-) means that the GM decides what happens and it won't be in the player's favour.
 
 ---
 
