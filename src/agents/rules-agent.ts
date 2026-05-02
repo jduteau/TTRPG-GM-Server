@@ -1,3 +1,4 @@
+import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { LLMProvider, QueryRulesInput, QueryRulesOutput } from '../types';
@@ -9,6 +10,8 @@ export interface RulesAgentOptions {
   rulesInstructions?: string;
   rulesContextLimit?: number;
   maxTokens?: number;
+  /** Maximum word count for the generated session summary. Default: 1500. */
+  summaryWordLimit?: number;
 }
 
 /**
@@ -20,9 +23,14 @@ export interface RulesAgentOptions {
  * - If estimated tokens < rulesContextLimit (default 80,000): full text in system prompt.
  * - If over: TODO chunk + embed + in-memory vector index (vectra / chromadb).
  * - Returns ruling: "found" | "ambiguous" | "gap" — never overrides GM decisions.
- * - Session-start summary: max 800 words, most common mechanics + completeness flag.
+ * - Session-start summary: cached on disk keyed by SHA-256 of rules content; regenerated
+ *   only when rules files change or summaryWordLimit changes.
  */
 export class RulesAgent extends BaseAgent {
+  private readonly rulesDir: string;
+  private readonly rulesText: string;
+  private readonly summaryWordLimit: number;
+
   constructor(provider: LLMProvider, rulesDir: string, options: RulesAgentOptions) {
     const rulesText = RulesAgent.loadRulesText(rulesDir);
     const systemPrompt = RulesAgent.buildSystemPrompt(rulesText, options);
@@ -31,6 +39,10 @@ export class RulesAgent extends BaseAgent {
       maxTokens: options.maxTokens ?? 2048,
       temperature: 0.2,
     });
+
+    this.rulesDir = rulesDir;
+    this.rulesText = rulesText;
+    this.summaryWordLimit = options.summaryWordLimit ?? 1500;
   }
 
   /**
@@ -81,23 +93,62 @@ export class RulesAgent extends BaseAgent {
   }
 
   /**
-   * Generates the session-start rules summary (max 800 words).
+   * Returns a rules summary for injection into the GM system prompt.
    * Spec §5.3 Session-start summary.
+   *
+   * The summary is cached in _summary_cache.json inside the rules directory,
+   * keyed by SHA-256 of the rules text and the configured word limit.
+   * It is only regenerated when the rules files change or summaryWordLimit changes,
+   * ensuring the GM system prompt is stable across sessions (prompt-cache friendly).
    */
   async generateSessionSummary(): Promise<string> {
+    const hash = crypto.createHash('sha256').update(this.rulesText).digest('hex');
+    const cacheFile = path.join(this.rulesDir, '_summary_cache.json');
+
+    if (fs.existsSync(cacheFile)) {
+      try {
+        const cache = JSON.parse(fs.readFileSync(cacheFile, 'utf-8')) as {
+          hash: string;
+          wordLimit: number;
+          summary: string;
+        };
+        if (cache.hash === hash && cache.wordLimit === this.summaryWordLimit) {
+          logger.info('[RulesAgent] Using cached session summary.');
+          return cache.summary;
+        }
+      } catch {
+        logger.warn('[RulesAgent] Summary cache unreadable — regenerating.');
+      }
+    }
+
+    // Cache miss: generate a fresh summary
     this.clearHistory();
 
     const prompt =
-      'Provide a compact rules summary (max 800 words) covering the most commonly needed ' +
-      'mechanics: initiative, attack resolution, damage, saving throws or equivalent, and what ' +
-      'happens when a character reaches 0 HP. Flag any areas where the loaded rules documents ' +
-      'appear incomplete.';
+      `Summarise the key mechanics present in the loaded rules documents in at most ` +
+      `${this.summaryWordLimit} words. Cover: how resolution works (what dice are rolled ` +
+      `and how outcomes are determined), the core resource tracks and what depletes or fills ` +
+      `them, how harm or damage is dealt and suffered, and what happens when a character is ` +
+      `brought to zero health or the equivalent. Flag any areas where the documents appear ` +
+      `incomplete or ambiguous.`;
 
     this.appendToHistory({ role: 'user', content: prompt });
     const response = await this.think([]);
     const summary = typeof response.content === 'string' ? response.content : '';
 
     this.clearHistory();
+
+    try {
+      fs.writeFileSync(
+        cacheFile,
+        JSON.stringify({ hash, wordLimit: this.summaryWordLimit, summary }),
+        'utf-8',
+      );
+      logger.info('[RulesAgent] Session summary cached.');
+    } catch (err) {
+      logger.warn('[RulesAgent] Failed to write summary cache:', err);
+    }
+
     return summary;
   }
 
