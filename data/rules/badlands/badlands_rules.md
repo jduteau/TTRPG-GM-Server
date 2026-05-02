@@ -32,6 +32,9 @@ Results:
 - **Supply**: Gear, ammunition, provisions. Starts at 5.
 - **Momentum**: Accumulated advantage. Starts at +2. Can be burned to replace a bad Action Score (use current momentum value instead of the roll, then reset to +2).  If negative and matches the action die, the result of the action die is not included in the Action score.
 
+### Bond Progress Track
+Each character has a Bond Progress Track.  Every time they **Forge a Bond**, they mark progress on this track and note who they have forged a bond with.  This Track is used only for when ending the character and writing their epilogue.
+
 ### Debilities
 
 Conditions that impose -1 max momentum each:
@@ -321,9 +324,49 @@ Foes have their own progress track at an appropriate rank. Each point of harm yo
 
 -----
 
+## INFLICTING HARM
+
+When you successfully attack a foe using the Strike or Clash moves, you inflict
+harm. If you are armed with a deadly weapon (such a gun, axe, or bow),
+you inflict 2 harm. If you are unarmed or using
+an improvised or simple weapon (such as a shield, stick, club, staff, or rock),
+you inflict 1 harm. You may have an option to inflict additional harm through
+the choices you make in a move.
+
+-----
+
+## ENDURING HARM
+When you face physical injury or hardship, make the Endure Harm move. 
+As part of that move, you reduce your health track by the amount
+of harm suffered. There are five ranks of harm.
+
+- Troublesome (1 harm): An attack by a minor foe, a painful injury, or a
+tiring effort.
+- Dangerous (2 harm): An attack by a skilled foe or deadly creature, a
+nasty injury, or a demanding effort.
+- Formidable (3 harm): An attack by an exceptional foe or mighty creature,
+a serious injury, or an exhausting effort.
+- Extreme (4 harm): An overwhelming attack by a monster or beast, a
+grievous injury, or a debilitating effort.
+- Epic (5 harm): An attack by a legendary foe of mythic power, a horrific
+injury, or a consuming effort.
+
+When you are fighting a foe, they inflict harm based on their rank.
+
+### FOE RANKS
+
+|Rank |Type |Progress| Harm
+|Troublesome| Common enemies| 3 progress per harm | Inflicts 1 harm|
+|Dangerous| Capable fighters and deadly creatures| 2 progress per harm | Inflicts 2 harm|
+|Formidable| Exceptional fighters and mighty creatures| 1 progress per harm| Inflicts 3 harm|
+|Extreme| Foes of overwhelming skill or power|2 ticks per harm|Inflicts 4 harm|
+|Epic |Legendary foes of mythic power|1 tick per harm|Inflicts 5 harm|
+
+-----
+
 ## EXPERIENCE & ADVANCEMENT
 
 - Mark XP when you Fulfill a Vow (amount based on rank above).
 - **Advance** (spend 2 XP): Upgrade an existing asset ability (check a box on the asset card).
 - **Advance** (spend 3 XP): Add a new asset.
-- Starting assets (3 at character creation) should include the **Drifter** path asset (see below).
+
