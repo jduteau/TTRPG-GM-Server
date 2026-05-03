@@ -709,8 +709,6 @@ export class SessionCoordinator {
       let response: import('../types').LLMResponse;
       try {
         // Stream text deltas so the client sees tokens as they arrive.
-        // We may have to discard them below if this response turns out to be
-        // pre-tool reasoning rather than player-facing narrative.
         response = await runtime.gmAgent.think(
           overrideTools,
           (delta) => onSegment({ type: 'text_delta', content: delta }),
@@ -768,11 +766,9 @@ export class SessionCoordinator {
         break;
       }
 
-      // Always accumulate text that appears alongside tool calls — the model legitimately
+      // Accumulate text that appears alongside tool calls — the model legitimately
       // writes player-facing narrative and then calls tools (e.g. roll_dice) in the same
-      // response. Classifying this as "reasoning" and discarding it loses narrative.
-      // The text_delta tokens were already streamed to the client; the final `text` segment
-      // at the end of the turn is the authoritative sanitised content.
+      // response.
       narrative += pendingNarrative + responseText;
       pendingNarrative = '';
       const assistantContent: ContentBlock[] = [];
@@ -819,7 +815,7 @@ export class SessionCoordinator {
 
     const { sanitised, leaks } = GmAgent.sanitiseOutput(narrative);
     if (leaks.length > 0) {
-      console.warn('[SessionCoordinator] GM-only content leaked in output:', leaks);
+      console.warn('[SessionCoordinator] GM-only content stripped from output:', leaks);
     }
 
     // Flush any remaining rolls (safety valve — normally emptied after each tool batch)
