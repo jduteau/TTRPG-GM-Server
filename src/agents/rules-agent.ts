@@ -1,7 +1,7 @@
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { LLMProvider, QueryRulesInput, QueryRulesOutput } from '../types';
+import { ContentBlock, DocumentContentBlock, LLMProvider, QueryRulesInput, QueryRulesOutput } from '../types';
 import { BaseAgent } from './base-agent';
 import { logger } from '../logger';
 
@@ -14,26 +14,56 @@ export interface RulesAgentOptions {
   summaryWordLimit?: number;
 }
 
+/** One uploaded rules file: its display title and its Anthropic file ID. */
+interface RulesFileDoc {
+  title: string;
+  fileId: string;
+}
+
 /**
  * Rules Agent — advisory-only rules arbiter.
  *
  * Spec §5.3:
  * - Instantiated once per campaign.
- * - Loads rules .md files from data/campaigns/{campaignId}/rules/
- * - If estimated tokens < rulesContextLimit (default 80,000): full text in system prompt.
- * - If over: TODO chunk + embed + in-memory vector index (vectra / chromadb).
+ * - Loads rules .md files from data/rules/{system}/
+ * - File mode (preferred): uploads each .md to the Anthropic Files API and sends them
+ *   as document blocks so the full text never occupies the context window.
+ *   File IDs are cached in _file_id_cache.json keyed by SHA-256 of each file's content.
+ * - Inline mode (fallback when provider.uploadFile is unavailable): embeds all rules
+ *   text directly in the system prompt; truncated to rulesContextLimit tokens.
  * - Returns ruling: "found" | "ambiguous" | "gap" — never overrides GM decisions.
- * - Session-start summary: cached on disk keyed by SHA-256 of rules content; regenerated
- *   only when rules files change or summaryWordLimit changes.
+ * - Session-start summary: cached in _summary_cache.json keyed by content hash.
  */
 export class RulesAgent extends BaseAgent {
   private readonly rulesDir: string;
-  private readonly rulesText: string;
+  private readonly contentHash: string;
   private readonly summaryWordLimit: number;
+  /**
+   * Non-null in file mode: document blocks that get prepended to every LLM call
+   * so the model can read the rules files via the Anthropic Files API.
+   */
+  private readonly fileDocs: RulesFileDoc[] | null;
 
-  constructor(provider: LLMProvider, rulesDir: string, options: RulesAgentOptions) {
-    const rulesText = RulesAgent.loadRulesText(rulesDir);
-    const systemPrompt = RulesAgent.buildSystemPrompt(rulesText, options);
+  /**
+   * Public constructor — used directly in tests and by `RulesAgent.create()`.
+   *
+   * @param fileDocuments  Pre-uploaded file metadata (file mode). When provided the
+   *   rules text is NOT embedded in the system prompt. Omit for inline text mode.
+   * @param contentHash    Pre-computed content hash. Required when fileDocuments is
+   *   supplied (since the full text is not loaded in that case).
+   */
+  constructor(
+    provider: LLMProvider,
+    rulesDir: string,
+    options: RulesAgentOptions,
+    fileDocuments?: RulesFileDoc[],
+    contentHash?: string,
+  ) {
+    const rulesText = fileDocuments ? '' : RulesAgent.loadRulesText(rulesDir);
+    const systemPrompt = RulesAgent.buildSystemPrompt(
+      fileDocuments ? '(Rules documents are provided as attached files.)' : rulesText,
+      options,
+    );
 
     super(provider, systemPrompt, [], {
       maxTokens: options.maxTokens ?? 2048,
@@ -41,9 +71,34 @@ export class RulesAgent extends BaseAgent {
     });
 
     this.rulesDir = rulesDir;
-    this.rulesText = rulesText;
+    this.fileDocs = fileDocuments ?? null;
+    this.contentHash = contentHash ?? crypto.createHash('sha256').update(rulesText).digest('hex');
     this.summaryWordLimit = options.summaryWordLimit ?? 1500;
   }
+
+  // ── Factory ──────────────────────────────────────────────────────────────
+
+  /**
+   * Preferred entry point for the coordinator.
+   *
+   * If the provider supports `uploadFile`, each rules .md is uploaded to the
+   * Anthropic Files API (IDs cached on disk) and the instance uses file mode.
+   * Otherwise falls back to the inline-text constructor.
+   */
+  static async create(
+    provider: LLMProvider,
+    rulesDir: string,
+    options: RulesAgentOptions,
+  ): Promise<RulesAgent> {
+    if (!provider.uploadFile) {
+      return new RulesAgent(provider, rulesDir, options);
+    }
+
+    const { fileDocs, contentHash } = await RulesAgent.resolveFileDocs(provider, rulesDir);
+    return new RulesAgent(provider, rulesDir, options, fileDocs, contentHash);
+  }
+
+  // ── Public API ───────────────────────────────────────────────────────────
 
   /**
    * Answers a rules question during play.
@@ -54,7 +109,7 @@ export class RulesAgent extends BaseAgent {
     // Rules agent is stateless per query — clear history before each call.
     this.clearHistory();
 
-    this.appendToHistory({ role: 'user', content: input.question });
+    this.appendToHistory({ role: 'user', content: this.buildUserContent(input.question) });
 
     const response = await this.think([]); // no tools for rules agent
     const raw = typeof response.content === 'string' ? response.content : '';
@@ -97,12 +152,11 @@ export class RulesAgent extends BaseAgent {
    * Spec §5.3 Session-start summary.
    *
    * The summary is cached in _summary_cache.json inside the rules directory,
-   * keyed by SHA-256 of the rules text and the configured word limit.
+   * keyed by SHA-256 of the rules content and the configured word limit.
    * It is only regenerated when the rules files change or summaryWordLimit changes,
    * ensuring the GM system prompt is stable across sessions (prompt-cache friendly).
    */
   async generateSessionSummary(): Promise<string> {
-    const hash = crypto.createHash('sha256').update(this.rulesText).digest('hex');
     const cacheFile = path.join(this.rulesDir, '_summary_cache.json');
 
     if (fs.existsSync(cacheFile)) {
@@ -112,7 +166,7 @@ export class RulesAgent extends BaseAgent {
           wordLimit: number;
           summary: string;
         };
-        if (cache.hash === hash && cache.wordLimit === this.summaryWordLimit) {
+        if (cache.hash === this.contentHash && cache.wordLimit === this.summaryWordLimit) {
           logger.info('[RulesAgent] Using cached session summary.');
           return cache.summary;
         }
@@ -121,7 +175,7 @@ export class RulesAgent extends BaseAgent {
       }
     }
 
-    // Cache miss: generate a fresh summary
+    // Cache miss: generate a fresh summary.
     this.clearHistory();
 
     const prompt =
@@ -132,7 +186,7 @@ export class RulesAgent extends BaseAgent {
       `brought to zero health or the equivalent. Flag any areas where the documents appear ` +
       `incomplete or ambiguous.`;
 
-    this.appendToHistory({ role: 'user', content: prompt });
+    this.appendToHistory({ role: 'user', content: this.buildUserContent(prompt) });
     const response = await this.think([]);
     const summary = typeof response.content === 'string' ? response.content : '';
 
@@ -141,7 +195,7 @@ export class RulesAgent extends BaseAgent {
     try {
       fs.writeFileSync(
         cacheFile,
-        JSON.stringify({ hash, wordLimit: this.summaryWordLimit, summary }),
+        JSON.stringify({ hash: this.contentHash, wordLimit: this.summaryWordLimit, summary }),
         'utf-8',
       );
       logger.info('[RulesAgent] Session summary cached.');
@@ -153,6 +207,89 @@ export class RulesAgent extends BaseAgent {
   }
 
   // ── Private helpers ──────────────────────────────────────────────────────
+
+  /**
+   * In file mode, wraps the text in a ContentBlock[] that prepends document
+   * blocks so the model can read the rules files.
+   * In inline mode, returns the text as-is (already embedded in the system prompt).
+   */
+  private buildUserContent(text: string): string | ContentBlock[] {
+    if (!this.fileDocs || this.fileDocs.length === 0) {
+      return text;
+    }
+    const blocks: ContentBlock[] = this.fileDocs.map(
+      (d): DocumentContentBlock => ({ type: 'document', fileId: d.fileId, title: d.title }),
+    );
+    blocks.push({ type: 'text', content: text });
+    return blocks;
+  }
+
+  /**
+   * Uploads any new or changed rules .md files via the provider's Files API,
+   * reads cached IDs for unchanged files, and returns the resolved list plus
+   * a combined content hash for summary caching.
+   *
+   * Cache file: `<rulesDir>/_file_id_cache.json`
+   * Format: `{ [contentHash: string]: { fileId: string; fileName: string } }`
+   */
+  private static async resolveFileDocs(
+    provider: LLMProvider,
+    rulesDir: string,
+  ): Promise<{ fileDocs: RulesFileDoc[]; contentHash: string }> {
+    if (!fs.existsSync(rulesDir)) {
+      logger.warn(`[RulesAgent] Rules directory not found: ${rulesDir} — using empty docs`);
+      return { fileDocs: [], contentHash: crypto.createHash('sha256').update('').digest('hex') };
+    }
+
+    const mdFiles = fs.readdirSync(rulesDir).filter((f) => f.endsWith('.md'));
+    if (mdFiles.length === 0) {
+      logger.warn(`[RulesAgent] No .md files in: ${rulesDir}`);
+      return { fileDocs: [], contentHash: crypto.createHash('sha256').update('').digest('hex') };
+    }
+
+    const cacheFile = path.join(rulesDir, '_file_id_cache.json');
+    let idCache: Record<string, { fileId: string; fileName: string }> = {};
+    try {
+      if (fs.existsSync(cacheFile)) {
+        idCache = JSON.parse(fs.readFileSync(cacheFile, 'utf-8'));
+      }
+    } catch {
+      logger.warn('[RulesAgent] File ID cache unreadable — re-uploading all files.');
+    }
+
+    const fileDocs: RulesFileDoc[] = [];
+    const combinedHasher = crypto.createHash('sha256');
+    let cacheUpdated = false;
+
+    for (const fileName of mdFiles.sort()) {
+      const filePath = path.join(rulesDir, fileName);
+      const content = fs.readFileSync(filePath);
+      const fileHash = crypto.createHash('sha256').update(content).digest('hex');
+      combinedHasher.update(content);
+
+      const cached = idCache[fileHash];
+      if (cached) {
+        logger.info(`[RulesAgent] Using cached file ID for "${fileName}" (hash=${fileHash.slice(0, 8)}…)`);
+        fileDocs.push({ title: fileName, fileId: cached.fileId });
+      } else {
+        logger.info(`[RulesAgent] Uploading rules file "${fileName}" …`);
+        const fileId = await provider.uploadFile!(filePath, fileName);
+        idCache[fileHash] = { fileId, fileName };
+        fileDocs.push({ title: fileName, fileId });
+        cacheUpdated = true;
+      }
+    }
+
+    if (cacheUpdated) {
+      try {
+        fs.writeFileSync(cacheFile, JSON.stringify(idCache, null, 2), 'utf-8');
+      } catch (err) {
+        logger.warn('[RulesAgent] Failed to write file ID cache:', err);
+      }
+    }
+
+    return { fileDocs, contentHash: combinedHasher.digest('hex') };
+  }
 
   private static parseRulesResponse(raw: string): QueryRulesOutput | null {
     // Extract JSON from the response (LLM sometimes wraps in markdown fences)
@@ -192,6 +329,7 @@ export class RulesAgent extends BaseAgent {
     }
 
     return files
+      .sort()
       .map((f) => fs.readFileSync(path.join(rulesDir, f), 'utf-8'))
       .join('\n\n---\n\n');
   }

@@ -22,7 +22,14 @@ export interface ToolResultContentBlock {
   content: string;
 }
 
-export type ContentBlock = TextContentBlock | ToolUseContentBlock | ToolResultContentBlock;
+/** References an Anthropic Files API document by ID. Used by RulesAgent file mode. */
+export interface DocumentContentBlock {
+  type: 'document';
+  fileId: string;
+  title?: string;
+}
+
+export type ContentBlock = TextContentBlock | ToolUseContentBlock | ToolResultContentBlock | DocumentContentBlock;
 
 export interface LLMMessage {
   role: LLMRole;
@@ -61,6 +68,11 @@ export interface LLMResponse {
 export interface LLMProvider {
   complete(request: LLMRequest): Promise<LLMResponse>;
   embed?(texts: string[]): Promise<number[][]>;
+  /**
+   * Uploads a file to the provider's Files API and returns the opaque file ID.
+   * Optional — providers that don't support file uploads may omit this method.
+   */
+  uploadFile?(filePath: string, fileName: string): Promise<string>;
 }
 
 export interface LLMProviderConfig {

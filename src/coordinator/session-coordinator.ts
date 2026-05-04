@@ -1017,7 +1017,7 @@ Be factual and terse. Do not speculate or add flavour.`,
     // Create rules agent
     const rulesDir = this.resolveRulesDir(campaign);
     const rulesProvider = this.createProvider(this.config.llm.agents.rules);
-    const rulesAgent = new RulesAgent(rulesProvider, rulesDir, {
+    const rulesAgent = await RulesAgent.create(rulesProvider, rulesDir, {
       gameSystem: campaign.rulesSystem,
       rulesInstructions: campaign.configJson.rulesInstructions,
       rulesContextLimit: this.config.session.rulesContextLimit,
@@ -1139,7 +1139,7 @@ Be factual and terse. Do not speculate or add flavour.`,
     // Recreate rules agent
     const rulesDir = this.resolveRulesDir(campaign);
     const rulesProvider = this.createProvider(this.config.llm.agents.rules);
-    const rulesAgent = new RulesAgent(rulesProvider, rulesDir, {
+    const rulesAgent = await RulesAgent.create(rulesProvider, rulesDir, {
       gameSystem: campaign.rulesSystem,
       rulesInstructions: campaign.configJson.rulesInstructions,
       rulesContextLimit: this.config.session.rulesContextLimit,

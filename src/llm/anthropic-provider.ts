@@ -1,5 +1,6 @@
-import Anthropic, { APIConnectionTimeoutError } from '@anthropic-ai/sdk';
-import { LLMMessage, LLMProvider, LLMProviderConfig, LLMRequest, LLMResponse, ToolCall } from '../types';
+import Anthropic, { APIConnectionTimeoutError, toFile } from '@anthropic-ai/sdk';
+import * as fs from 'fs';
+import { DocumentContentBlock, LLMMessage, LLMProvider, LLMProviderConfig, LLMRequest, LLMResponse, ToolCall } from '../types';
 import { logger } from '../logger';
 
 /** Maximum retry attempts on transient errors. */
@@ -45,7 +46,7 @@ export class AnthropicProvider implements LLMProvider {
     const cacheBreakpointIndex =
       request.messages.length >= 4 ? request.messages.length - 3 : undefined;
 
-    const messages = AnthropicProvider.convertMessages(request.messages, cacheBreakpointIndex);
+    const hasDocs = AnthropicProvider.messagesHaveDocuments(request.messages);
 
     const tools: Anthropic.Tool[] | undefined =
       request.tools && request.tools.length > 0
@@ -60,56 +61,74 @@ export class AnthropicProvider implements LLMProvider {
           }))
         : undefined;
 
-    const params: Anthropic.MessageCreateParamsNonStreaming = {
-      model: this.config.model,
-      max_tokens: request.maxTokens ?? this.config.maxTokens ?? 4096,
-      temperature: request.temperature ?? this.config.temperature ?? 0.8,
-      messages,
-      // Cache the system prompt — largest, most stable context (rules + world).
-      ...(request.systemPrompt
-        ? {
-            system: [
-              {
-                type: 'text' as const,
-                text: request.systemPrompt,
-                cache_control: { type: 'ephemeral' as const },
-              },
-            ],
-          }
-        : {}),
-      ...(tools ? { tools } : {}),
-    };
+    const systemBlock = request.systemPrompt
+      ? [{ type: 'text' as const, text: request.systemPrompt, cache_control: { type: 'ephemeral' as const } }]
+      : undefined;
 
-    logger.info(`[Anthropic] → model=${this.config.model} messages=${messages.length} tools=${tools?.length ?? 0}`);
-    logger.debug('[Anthropic] system prompt:', params.system);
-    logger.debug('[Anthropic] messages:', params.messages);
+    logger.info(`[Anthropic] → model=${this.config.model} messages=${request.messages.length} tools=${tools?.length ?? 0}${hasDocs ? ' [files]' : ''}`);
 
     let response: Anthropic.Message;
 
-    if (request.onTextDelta) {
-      const onTextDelta = request.onTextDelta;
-      // Use streaming API so text tokens are forwarded to the caller as they arrive.
-      // finalMessage() collects the full response (including tool calls and stop_reason).
-      // Errors thrown by the stream are caught by the existing withRetry wrapper.
-      response = await AnthropicProvider.withRetry(async () => {
-        const stream = this.client.messages.stream({
-          ...params,
-          stream: true,
-        } as Anthropic.MessageStreamParams);
-        for await (const chunk of stream) {
-          if (
-            chunk.type === 'content_block_delta' &&
-            chunk.delta.type === 'text_delta'
-          ) {
-            onTextDelta(chunk.delta.text);
+    if (hasDocs) {
+      // Route to beta messages endpoint with Files API support.
+      const betaMessages = AnthropicProvider.convertMessagesBeta(request.messages, cacheBreakpointIndex);
+      const betaParams = {
+        model: this.config.model,
+        max_tokens: request.maxTokens ?? this.config.maxTokens ?? 4096,
+        temperature: request.temperature ?? this.config.temperature ?? 0.8,
+        messages: betaMessages,
+        ...(systemBlock ? { system: systemBlock } : {}),
+        ...(tools ? { tools } : {}),
+        betas: ['files-api-2025-04-14' as const],
+      };
+
+      if (request.onTextDelta) {
+        const onTextDelta = request.onTextDelta;
+        response = await AnthropicProvider.withRetry(async () => {
+          const stream = this.client.beta.messages.stream(betaParams as Parameters<typeof this.client.beta.messages.stream>[0]);
+          for await (const chunk of stream) {
+            if (chunk.type === 'content_block_delta' && chunk.delta.type === 'text_delta') {
+              onTextDelta(chunk.delta.text);
+            }
           }
-        }
-        return stream.finalMessage();
-      });
+          return stream.finalMessage() as unknown as Anthropic.Message;
+        });
+      } else {
+        response = await AnthropicProvider.withRetry(
+          () => this.client.beta.messages.create(betaParams as Parameters<typeof this.client.beta.messages.create>[0]) as unknown as Promise<Anthropic.Message>,
+        );
+      }
     } else {
-      response = await AnthropicProvider.withRetry(() =>
-        this.client.messages.create(params)
-      );
+      const messages = AnthropicProvider.convertMessages(request.messages, cacheBreakpointIndex);
+      const params: Anthropic.MessageCreateParamsNonStreaming = {
+        model: this.config.model,
+        max_tokens: request.maxTokens ?? this.config.maxTokens ?? 4096,
+        temperature: request.temperature ?? this.config.temperature ?? 0.8,
+        messages,
+        ...(systemBlock ? { system: systemBlock } : {}),
+        ...(tools ? { tools } : {}),
+      };
+
+      logger.debug('[Anthropic] system prompt:', params.system);
+      logger.debug('[Anthropic] messages:', params.messages);
+
+      if (request.onTextDelta) {
+        const onTextDelta = request.onTextDelta;
+        response = await AnthropicProvider.withRetry(async () => {
+          const stream = this.client.messages.stream({
+            ...params,
+            stream: true,
+          } as Anthropic.MessageStreamParams);
+          for await (const chunk of stream) {
+            if (chunk.type === 'content_block_delta' && chunk.delta.type === 'text_delta') {
+              onTextDelta(chunk.delta.text);
+            }
+          }
+          return stream.finalMessage();
+        });
+      } else {
+        response = await AnthropicProvider.withRetry(() => this.client.messages.create(params));
+      }
     }
 
     const text = response.content
@@ -148,9 +167,97 @@ export class AnthropicProvider implements LLMProvider {
     throw new Error('AnthropicProvider.embed not implemented');
   }
 
+  /**
+   * Uploads a plain-text file to the Anthropic Files API and returns the file ID.
+   * The caller is responsible for caching the returned ID to avoid re-uploads.
+   */
+  async uploadFile(filePath: string, fileName: string): Promise<string> {
+    const data = fs.readFileSync(filePath);
+    const file = await toFile(data, fileName, { type: 'text/plain' });
+    const metadata = await this.client.beta.files.upload(
+      { file },
+      { headers: { 'anthropic-beta': 'files-api-2025-04-14' } },
+    );
+    logger.info(`[Anthropic] Uploaded rules file "${fileName}" → id=${metadata.id} (${metadata.size_bytes} bytes)`);
+    return metadata.id;
+  }
+
   // --------------------------------------------------------------------------
   // Private helpers
   // --------------------------------------------------------------------------
+
+  /** Returns true if any message in the array contains a DocumentContentBlock. */
+  private static messagesHaveDocuments(messages: LLMMessage[]): boolean {
+    return messages.some(
+      (m) =>
+        Array.isArray(m.content) &&
+        m.content.some((b) => b.type === 'document'),
+    );
+  }
+
+  /**
+   * Converts our internal LLMMessage[] to Anthropic Beta MessageParam[].
+   * Extends the regular conversion to handle DocumentContentBlock → BetaRequestDocumentBlock.
+   */
+  private static convertMessagesBeta(
+    messages: LLMMessage[],
+    cacheBreakpointIndex?: number,
+  ): Anthropic.Beta.Messages.BetaMessageParam[] {
+    const result: Anthropic.Beta.Messages.BetaMessageParam[] = [];
+
+    for (let i = 0; i < messages.length; i++) {
+      const msg = messages[i];
+      const isBreakpoint = i === cacheBreakpointIndex;
+
+      if (typeof msg.content === 'string') {
+        if (msg.role === 'system') {
+          result.push({ role: 'user', content: msg.content });
+        } else if (isBreakpoint && msg.content.length > 0) {
+          result.push({
+            role: msg.role as 'user' | 'assistant',
+            content: [{ type: 'text', text: msg.content, cache_control: { type: 'ephemeral' } }],
+          });
+        } else {
+          result.push({ role: msg.role as 'user' | 'assistant', content: msg.content });
+        }
+      } else {
+        const betaContent: Anthropic.Beta.Messages.BetaContentBlockParam[] = [];
+
+        for (let j = 0; j < msg.content.length; j++) {
+          const block = msg.content[j];
+          const addCache = isBreakpoint && j === msg.content.length - 1;
+
+          if (block.type === 'text') {
+            betaContent.push({
+              type: 'text',
+              text: block.content,
+              ...(addCache && block.content.length > 0 ? { cache_control: { type: 'ephemeral' as const } } : {}),
+            });
+          } else if (block.type === 'document') {
+            betaContent.push({
+              type: 'document',
+              source: { type: 'file', file_id: (block as DocumentContentBlock).fileId },
+              title: (block as DocumentContentBlock).title ?? null,
+              ...(addCache ? { cache_control: { type: 'ephemeral' as const } } : {}),
+            });
+          } else if (block.type === 'tool_use') {
+            betaContent.push({ type: 'tool_use', id: block.id, name: block.name, input: block.input as Record<string, unknown> });
+          } else if (block.type === 'tool_result') {
+            betaContent.push({
+              type: 'tool_result',
+              tool_use_id: block.toolUseId,
+              content: block.content,
+              ...(addCache ? { cache_control: { type: 'ephemeral' as const } } : {}),
+            });
+          }
+        }
+
+        result.push({ role: msg.role === 'assistant' ? 'assistant' : 'user', content: betaContent });
+      }
+    }
+
+    return result;
+  }
 
   /**
    * Converts our internal LLMMessage[] to Anthropic MessageParam[].

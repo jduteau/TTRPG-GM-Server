@@ -15,7 +15,7 @@
     "db:reset": "ts-node src/persistence/database.ts --reset-db"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.40.0",
+    "@anthropic-ai/sdk": "^0.93.0",
     "better-sqlite3": "^11.0.0",
     "dotenv": "^17.4.2",
     "express": "^4.21.0",
