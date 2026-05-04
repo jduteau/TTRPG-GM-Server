@@ -466,6 +466,7 @@ export class SessionCoordinator {
     turn: number,
     npcQueriesThisTurn: { count: number },
     rollCollector: RollSummary[],
+    pendingConsolidations: Promise<void>[],
     turnId?: string,
   ): Promise<import('../types').QueryNpcOutput> {
     const npcAgent = runtime.activeNpcs.get(input.npcId);
@@ -561,32 +562,34 @@ export class SessionCoordinator {
       npcToolCallCount += npcToolCalls.length;
     }
 
-    // Memory consolidation after each query_npc.
-    // consolidateMemory() uses a watermark so it only sees the messages from this
-    // specific exchange — not the full session history — preventing hallucination.
-    // Each meaningful exchange appends its own memory row; replaceForNpc is no longer needed.
-    try {
-      const memorySummary = await npcAgent.consolidateMemory();
-      if (!memorySummary.skip && memorySummary.memory) {
-        const memRecord: NpcMemoryRecord = {
-          id: crypto.randomUUID(),
-          campaignId: runtime.campaignId,
-          sessionId,
-          npcId: npcAgent.npcId,
-          npcName: npcAgent.npcName,
-          memory: memorySummary.memory,
-          importance: memorySummary.importance ?? 'minor',
-          incorporated: false,
-          createdAt: new Date().toISOString(),
-        };
-        this.npcMemoryRepo.append(memRecord);
+    // Memory consolidation is deferred — its result is only written to the DB and the GM
+    // does not need it to continue. Fire it without awaiting so the GM's next think() call
+    // overlaps with consolidation, then await all pending consolidations at turn end.
+    const consolidationPromise: Promise<void> = (async () => {
+      try {
+        const memorySummary = await npcAgent.consolidateMemory();
+        if (!memorySummary.skip && memorySummary.memory) {
+          const memRecord: NpcMemoryRecord = {
+            id: crypto.randomUUID(),
+            campaignId: runtime.campaignId,
+            sessionId,
+            npcId: npcAgent.npcId,
+            npcName: npcAgent.npcName,
+            memory: memorySummary.memory,
+            importance: memorySummary.importance ?? 'minor',
+            incorporated: false,
+            createdAt: new Date().toISOString(),
+          };
+          this.npcMemoryRepo.append(memRecord);
+        }
+      } catch (err) {
+        console.error(
+          `[SessionCoordinator] memory consolidation failed for ${npcAgent.npcName}:`,
+          err,
+        );
       }
-    } catch (err) {
-      console.error(
-        `[SessionCoordinator] memory consolidation failed for ${npcAgent.npcName}:`,
-        err,
-      );
-    }
+    })();
+    pendingConsolidations.push(consolidationPromise);
 
     return { npcId: input.npcId, name: npcAgent.npcName, response: npcResponseText };
   }
@@ -601,10 +604,8 @@ export class SessionCoordinator {
 
   // ── Tool Batch Execution ─────────────────────────────────────────────────
 
-  private batchIsSerial(toolCalls: ToolCall[]): boolean {
-    const serialTools = new Set(['spawn_npc', 'query_npc']);
-    return toolCalls.some((tc) => serialTools.has(tc.name));
-  }
+  // Tools that must run sequentially (spawn before query, each NPC exchange is atomic).
+  private static readonly SERIAL_TOOLS = new Set(['spawn_npc', 'query_npc']);
 
   private async executeToolBatch(
     toolCalls: ToolCall[],
@@ -613,6 +614,7 @@ export class SessionCoordinator {
     turn: number,
     npcQueriesThisTurn: { count: number },
     rollCollector: RollSummary[],
+    pendingConsolidations: Promise<void>[],
     turnId?: string,
   ): Promise<Array<{ id: string; result: string }>> {
     const executeOne = async (tc: ToolCall): Promise<{ id: string; result: string }> => {
@@ -652,6 +654,7 @@ export class SessionCoordinator {
               turn,
               npcQueriesThisTurn,
               rollCollector,
+              pendingConsolidations,
               turnId,
             );
             break;
@@ -669,15 +672,34 @@ export class SessionCoordinator {
       }
     };
 
-    if (this.batchIsSerial(toolCalls)) {
-      const results: Array<{ id: string; result: string }> = [];
-      for (const tc of toolCalls) {
-        results.push(await executeOne(tc));
-      }
-      return results;
+    // Split into parallel-safe and serial groups, preserving original order within each group.
+    const parallelCalls = toolCalls.filter((tc) => !SessionCoordinator.SERIAL_TOOLS.has(tc.name));
+    const serialCalls = toolCalls.filter((tc) => SessionCoordinator.SERIAL_TOOLS.has(tc.name));
+
+    if (serialCalls.length === 0) {
+      // Fast path: nothing serial — run everything concurrently.
+      return Promise.all(toolCalls.map(executeOne));
     }
 
-    return Promise.all(toolCalls.map(executeOne));
+    // Run parallel-safe tools concurrently alongside the sequential serial group so that
+    // e.g. query_wiki and roll_dice do not block behind spawn_npc / query_npc.
+    const [parallelResults, serialResults] = await Promise.all([
+      Promise.all(parallelCalls.map(executeOne)),
+      (async () => {
+        const results: Array<{ id: string; result: string }> = [];
+        for (const tc of serialCalls) {
+          results.push(await executeOne(tc));
+        }
+        return results;
+      })(),
+    ]);
+
+    // Restore original tool call order (LLM expects results keyed by id).
+    const resultById = new Map<string, { id: string; result: string }>();
+    for (const r of [...parallelResults, ...serialResults]) {
+      resultById.set(r.id, r);
+    }
+    return toolCalls.map((tc) => resultById.get(tc.id)!);
   }
 
   // ── GM Turn Loop ─────────────────────────────────────────────────────────
@@ -699,6 +721,7 @@ export class SessionCoordinator {
     let pendingNarrative = ''; // Buffers max_tokens continuations; flushed only at end_turn
     const npcQueriesThisTurn = { count: 0 };
     const rollCollector: RollSummary[] = [];
+    const pendingConsolidations: Promise<void>[] = [];
     const turn = runtime.turnCount;
 
     while (true) {
@@ -788,6 +811,7 @@ export class SessionCoordinator {
         turn,
         npcQueriesThisTurn,
         rollCollector,
+        pendingConsolidations,
         turnId,
       );
       toolCallCount += toolCalls.length;
@@ -825,6 +849,14 @@ export class SessionCoordinator {
     if (sanitised.trim()) {
       onSegment({ type: 'text', content: sanitised });
     }
+
+    // Await any NPC memory consolidations that were deferred during this turn.
+    // These fire concurrently with the GM's think() calls; by now they should all
+    // be complete (or close to it), so this await is typically near-instant.
+    if (pendingConsolidations.length > 0) {
+      await Promise.all(pendingConsolidations);
+    }
+
     return { narrative: sanitised };
   }
 

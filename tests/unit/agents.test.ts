@@ -1,3 +1,4 @@
+import * as fs from 'fs';
 import * as path from 'path';
 import { RulesAgent } from '../../src/agents/rules-agent';
 import { NpcAgent } from '../../src/agents/npc-agent';
@@ -139,6 +140,18 @@ describe('RulesAgent', () => {
   });
 
   describe('generateSessionSummary()', () => {
+    const cacheFile = path.join(EMPTY_RULES_DIR, '_summary_cache.json');
+
+    beforeEach(() => {
+      // Remove any on-disk cache so tests always exercise the LLM path.
+      try { fs.unlinkSync(cacheFile); } catch { /* not present — fine */ }
+    });
+
+    afterEach(() => {
+      // Clean up cache written by the test itself.
+      try { fs.unlinkSync(cacheFile); } catch { /* not present — fine */ }
+    });
+
     it('returns the LLM response text verbatim', async () => {
       const summary = 'Here is the rules summary: Initiative...';
       const provider = makeMockProvider([textResponse(summary)]);
@@ -167,8 +180,8 @@ describe('RulesAgent', () => {
 
       const req = (provider.complete as jest.Mock).mock.calls[0][0] as LLMRequest;
       const userMsg = req.messages.find((m) => m.role === 'user');
-      expect(userMsg?.content).toContain('initiative');
-      expect(userMsg?.content).toContain('800 words');
+      expect(userMsg?.content).toContain('1500');
+      expect(userMsg?.content).toContain('how resolution works');
     });
 
     it('clears history after generating summary', async () => {
