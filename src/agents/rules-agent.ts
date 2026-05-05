@@ -59,7 +59,20 @@ export class RulesAgent extends BaseAgent {
     fileDocuments?: RulesFileDoc[],
     contentHash?: string,
   ) {
-    const rulesText = fileDocuments ? '' : RulesAgent.loadRulesText(rulesDir);
+    let rulesText = '';
+    if (!fileDocuments) {
+      const raw = RulesAgent.loadRulesText(rulesDir);
+      const charLimit = (options.rulesContextLimit ?? 80000) * 4;
+      if (raw.length > charLimit) {
+        logger.warn(
+          `[RulesAgent] Rules text ~${Math.round(raw.length / 4)} tokens exceeds limit of ${options.rulesContextLimit ?? 80000} — truncating`,
+        );
+        const cut = raw.lastIndexOf('\n', charLimit);
+        rulesText = raw.slice(0, cut > 0 ? cut : charLimit);
+      } else {
+        rulesText = raw;
+      }
+    }
     const systemPrompt = RulesAgent.buildSystemPrompt(
       fileDocuments ? '(Rules documents are provided as attached files.)' : rulesText,
       options,
@@ -94,8 +107,13 @@ export class RulesAgent extends BaseAgent {
       return new RulesAgent(provider, rulesDir, options);
     }
 
-    const { fileDocs, contentHash } = await RulesAgent.resolveFileDocs(provider, rulesDir);
-    return new RulesAgent(provider, rulesDir, options, fileDocs, contentHash);
+    try {
+      const { fileDocs, contentHash } = await RulesAgent.resolveFileDocs(provider, rulesDir);
+      return new RulesAgent(provider, rulesDir, options, fileDocs, contentHash);
+    } catch (err) {
+      logger.warn('[RulesAgent] File upload failed — falling back to inline text mode:', err);
+      return new RulesAgent(provider, rulesDir, options);
+    }
   }
 
   // ── Public API ───────────────────────────────────────────────────────────

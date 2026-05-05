@@ -172,8 +172,7 @@ export class AnthropicProvider implements LLMProvider {
    * The caller is responsible for caching the returned ID to avoid re-uploads.
    */
   async uploadFile(filePath: string, fileName: string): Promise<string> {
-    const data = fs.readFileSync(filePath);
-    const file = await toFile(data, fileName, { type: 'text/plain' });
+    const file = await toFile(fs.createReadStream(filePath), fileName, { type: 'text/plain' });
     const metadata = await this.client.beta.files.upload(
       { file },
       { headers: { 'anthropic-beta': 'files-api-2025-04-14' } },

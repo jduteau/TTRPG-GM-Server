@@ -90,6 +90,7 @@ sessionsRouter.post('/', async (req: Request, res: Response, next: NextFunction)
     writeEvent('done', { sessionId: result.sessionId, sessionNumber: result.sessionNumber, wikiStats: result.wikiStats });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Internal server error';
+    logger.error(`[SSE] start error campaignId=${body.campaignId}: ${message}`, err);
     writeEvent('error', { error: message });
   } finally {
     clearInterval(heartbeat);

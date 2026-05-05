@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 /tmp/filter_rules.py /Users/jeanduteau/Documents/DDIWork/TTRPG-GM-Server/data/rules/osricv3/Gamemaster_Guide_extracted.md /Users/jeanduteau/Documents/DDIWork/TTRPG-GM-Server/data/rules/osricv3/Gamemaster_Guide_rules.md)",
+      "Bash(python3 /tmp/filter_rules.py /Users/jeanduteau/Documents/DDIWork/TTRPG-GM-Server/data/rules/osricv3/Player_Guide_extracted.md /Users/jeanduteau/Documents/DDIWork/TTRPG-GM-Server/data/rules/osricv3/Player_Guide_rules.md)",
+      "Bash(grep -v '^< $')"
+    ]
+  }
+}
