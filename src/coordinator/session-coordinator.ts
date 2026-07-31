@@ -1303,6 +1303,10 @@ Be factual and terse. Do not speculate or add flavour.`,
       .prepare(`SELECT turn_number, player_input, gm_output FROM turns WHERE session_id = ? ORDER BY turn_number`)
       .all(sessionId) as Array<{ turn_number: number; player_input: string | null; gm_output: string }>;
 
+    // Fetch campaign early so we can tailor the writeup prompt to the rules system.
+    const campaign = this.campaignRepo.getById(runtime.campaignId);
+    const isOsricSystem = campaign ? /osric/i.test(campaign.rulesSystem) : false;
+
     const fullTranscript: LLMMessage[] = [];
     for (const row of allTurnRows) {
       if (row.player_input) {
@@ -1316,6 +1320,17 @@ Be factual and terse. Do not speculate or add flavour.`,
     // writeup call sees every player input and GM response.
     runtime.gmAgent.restoreHistory(fullTranscript);
 
+    const xpAwardsField = isOsricSystem
+      ? '  "xpAwards": {\n' +
+        '    "partyTxp": <sum of all PCs\' TXP — XP needed from current level to next>,\n' +
+        '    "playerCount": <number of PCs present this session, excluding retainers>,\n' +
+        '    "monsterXp": [{"creature":"...","count":N,"xpEach":N,"subtotal":N}],\n' +
+        '    "treasureXp": [{"description":"...","gpValue":N}],\n' +
+        '    "explorationFeats": [{"feat":"...","tier":"minor|major|extraordinary|campaign","instances":N,"description":"...","totalXp":N,"xpPerShare":N}],\n' +
+        '    "perCharacterXp": {"<PC name>": N}\n' +
+        '  },\n'
+      : '';
+
     const writeupPrompt =
       'The session has ended. Produce a structured writeup as JSON only:\n' +
       '{\n' +
@@ -1328,6 +1343,7 @@ Be factual and terse. Do not speculate or add flavour.`,
       '  "partyStateChanges": {"characterStates":[{"name":"...","wikiPath":"...","statChanges":{},"notes":"..."}],"location":"<wiki path>","situation":"<one sentence>"},\n' +
       '  "questProgress": [{"moduleOrThread":"...","wikiPath":"...","update":"..."}],\n' +
       '  "openThreads": ["<thread>"],\n' +
+      xpAwardsField +
       '  "pendingOperatorItems": []\n' +
       '}\n\nRespond with JSON only — no other text.';
 
@@ -1398,8 +1414,6 @@ Be factual and terse. Do not speculate or add flavour.`,
     }
 
     // Step 3: Compile recap data from DB
-    const campaign = this.campaignRepo.getById(runtime.campaignId);
-
     const npcMemories = this.npcMemoryRepo.getUnincorporatedForSession(sessionId);
 
     const diceRollRows = db
@@ -1491,6 +1505,9 @@ function parseSessionWriteup(raw: string, sessionId: string): SessionWriteup | n
   try {
     const parsed = JSON.parse(jsonStr) as Partial<SessionWriteup>;
     if (typeof parsed.summary === 'string' && typeof parsed.narrative === 'string' && Array.isArray(parsed.keyEvents)) {
+      const xpAwards = parsed.xpAwards && typeof (parsed.xpAwards as unknown as Record<string, unknown>).partyTxp === 'number'
+        ? (parsed.xpAwards as SessionWriteup['xpAwards'])
+        : undefined;
       return {
         sessionId: (parsed.sessionId as string | undefined) ?? sessionId,
         summary: parsed.summary,
@@ -1506,6 +1523,7 @@ function parseSessionWriteup(raw: string, sessionId: string): SessionWriteup | n
         questProgress: (parsed.questProgress ?? []) as SessionWriteup['questProgress'],
         openThreads: (parsed.openThreads ?? []) as string[],
         pendingOperatorItems: (parsed.pendingOperatorItems ?? []) as SessionWriteup['pendingOperatorItems'],
+        xpAwards,
       };
     }
     return null;

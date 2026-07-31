@@ -25,3 +25,24 @@ statePageTemplate: |
   [[{lastSession}]]
 
 partyLineTemplate: "- [[{wikiPath}]]  (Level {level} {class}, HP {hp}/{maxHp}, AC {ac})"
+
+campaignInstructions: |
+  ## Feats of Exploration (XP System)
+
+  This campaign uses the Feats of Exploration system alongside standard OSRIC XP rules.
+  See the Feats of Exploration rules document for full details.
+
+  **During play, track the following:**
+  - Every monster defeated: creature name, number, and XP value per creature.
+  - Every treasure item recovered and brought back to safety: description and gold piece value.
+  - Every Feat of Exploration the party achieves: the feat name, its tier (Minor/Major/Extraordinary/Campaign), the number of instances (ticks), and a brief description.
+
+  **Feat tiers and XP percentages of Party TXP:**
+  - Minor: 2% per instance
+  - Major: 5% per instance
+  - Extraordinary: 10% per instance
+  - Campaign: 15% per instance
+
+  Party TXP is the sum of each PC's TXP — the XP needed to advance from the start of their current level to the next level. Do not include retainers.
+
+  At the end of the session you will be asked to calculate full XP awards for all three sources and report a per-character share for each PC.

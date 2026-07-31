@@ -36,6 +36,8 @@ function resolveRulesDir(campaign: Campaign): string {
 export interface RulesDefaults {
   statePageTemplate?: string;
   partyLineTemplate?: string;
+  campaignInstructions?: string;
+  rulesInstructions?: string;
 }
 
 /**
@@ -51,6 +53,8 @@ export function loadRulesDefaults(rulesDir: string): RulesDefaults {
     return {
       statePageTemplate: typeof parsed['statePageTemplate'] === 'string' ? parsed['statePageTemplate'] : undefined,
       partyLineTemplate: typeof parsed['partyLineTemplate'] === 'string' ? parsed['partyLineTemplate'] : undefined,
+      campaignInstructions: typeof parsed['campaignInstructions'] === 'string' ? parsed['campaignInstructions'] : undefined,
+      rulesInstructions: typeof parsed['rulesInstructions'] === 'string' ? parsed['rulesInstructions'] : undefined,
     };
   } catch {
     return {};
@@ -106,8 +110,8 @@ campaignsRouter.post('/', (req: Request<Record<string, never>>, res: Response, n
       githubBranch: body.githubBranch,
       statePageTemplate,
       partyLineTemplate,
-      campaignInstructions: body.campaignInstructions,
-      rulesInstructions: body.rulesInstructions,
+      campaignInstructions: body.campaignInstructions ?? defaults.campaignInstructions,
+      rulesInstructions: body.rulesInstructions ?? defaults.rulesInstructions,
     };
     const campaign: Campaign = {
       id,

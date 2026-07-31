@@ -8,6 +8,7 @@ import {
   PcSnapshot,
   SessionWriteup,
   TurnRecord,
+  XpAwards,
 } from '../types';
 
 export interface RecapInput {
@@ -88,6 +89,8 @@ export function generateRecap(input: RecapInput): string {
     sections.push(buildQuestProgress(input.writeup.questProgress));
   if (cfg.includeOpenThreads !== false)
     sections.push(buildOpenThreads(input.writeup.openThreads));
+  if (input.writeup.xpAwards)
+    sections.push(buildXpAwards(input.writeup.xpAwards));
   if (cfg.includeOperatorItems !== false && input.pendingOperatorItems.length > 0)
     sections.push(buildOperatorItems(input.pendingOperatorItems));
   if (cfg.includeStatePageBlock !== false && statePageBlock)
@@ -344,4 +347,77 @@ function buildTranscript(turns: TurnRecord[]): string {
     .join('\n\n');
 
   return `## Raw Transcript\n\n${entries}`;
+}
+
+function buildXpAwards(xp: XpAwards): string {
+  const tierLabel: Record<string, string> = {
+    minor: 'Minor (2%)',
+    major: 'Major (5%)',
+    extraordinary: 'Extraordinary (10%)',
+    campaign: 'Campaign (15%)',
+  };
+
+  const monsterTotal = xp.monsterXp.reduce((s, m) => s + m.subtotal, 0);
+  const treasureTotal = xp.treasureXp.reduce((s, t) => s + t.gpValue, 0);
+  const featsTotal = xp.explorationFeats.reduce((s, f) => s + f.totalXp, 0);
+
+  const lines: string[] = [
+    '## XP Awards',
+    `*(Party TXP: ${xp.partyTxp.toLocaleString()} | Players: ${xp.playerCount})*`,
+    '',
+  ];
+
+  // Monster XP
+  lines.push('### Monster XP');
+  if (xp.monsterXp.length === 0) {
+    lines.push('*(None)*');
+  } else {
+    lines.push('| Creature | Count | XP Each | Subtotal |');
+    lines.push('|---------|-------|---------|---------|');
+    for (const m of xp.monsterXp) {
+      lines.push(`| ${m.creature} | ${m.count} | ${m.xpEach} | ${m.subtotal} |`);
+    }
+    lines.push(`| **Total** | | | **${monsterTotal}** |`);
+  }
+
+  // Treasure XP
+  lines.push('');
+  lines.push('### Treasure XP');
+  if (xp.treasureXp.length === 0) {
+    lines.push('*(None)*');
+  } else {
+    lines.push('| Item | GP Value (= XP) |');
+    lines.push('|------|----------------|');
+    for (const t of xp.treasureXp) {
+      lines.push(`| ${t.description} | ${t.gpValue} |`);
+    }
+    lines.push(`| **Total** | **${treasureTotal}** |`);
+  }
+
+  // Exploration Feats XP
+  lines.push('');
+  lines.push('### Feats of Exploration XP');
+  if (xp.explorationFeats.length === 0) {
+    lines.push('*(None)*');
+  } else {
+    lines.push('| Feat | Tier | Instances | Description | Total XP | Per Share |');
+    lines.push('|------|------|-----------|-------------|---------|----------|');
+    for (const f of xp.explorationFeats) {
+      lines.push(`| ${f.feat} | ${tierLabel[f.tier] ?? f.tier} | ${f.instances} | ${f.description} | ${f.totalXp} | ${f.xpPerShare} |`);
+    }
+    lines.push(`| **Total** | | | | **${featsTotal}** | **${Math.round(featsTotal / xp.playerCount)}** |`);
+  }
+
+  // Per-Character Summary
+  lines.push('');
+  lines.push('### XP Per Character This Session');
+  lines.push('*(Award these totals before the next session)*');
+  lines.push('');
+  lines.push('| Character | XP Awarded |');
+  lines.push('|-----------|-----------|');
+  for (const [name, xpVal] of Object.entries(xp.perCharacterXp)) {
+    lines.push(`| ${name} | ${xpVal} |`);
+  }
+
+  return lines.join('\n');
 }

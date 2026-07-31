@@ -344,6 +344,43 @@ export interface Session {
 }
 
 // ============================================================================
+// XP Award Types (OSRIC v3 / Feats of Exploration)
+// ============================================================================
+
+export interface MonsterXpEntry {
+  creature: string;
+  count: number;
+  xpEach: number;
+  subtotal: number;
+}
+
+export interface TreasureXpEntry {
+  description: string;
+  gpValue: number;
+}
+
+export interface ExplorationFeat {
+  feat: string;
+  tier: 'minor' | 'major' | 'extraordinary' | 'campaign';
+  instances: number;
+  description: string;
+  /** Total XP for all instances of this feat: tier% × partyTxp × instances. */
+  totalXp: number;
+  /** Per-PC share: totalXp ÷ playerCount. */
+  xpPerShare: number;
+}
+
+export interface XpAwards {
+  partyTxp: number;
+  playerCount: number;
+  monsterXp: MonsterXpEntry[];
+  treasureXp: TreasureXpEntry[];
+  explorationFeats: ExplorationFeat[];
+  /** Total XP awarded to each PC this session, keyed by PC name. */
+  perCharacterXp: Record<string, number>;
+}
+
+// ============================================================================
 // Session Writeup
 // ============================================================================
 
@@ -386,6 +423,8 @@ export interface SessionWriteup {
   questProgress: QuestProgress[];
   openThreads: string[];
   pendingOperatorItems: PendingOperatorItem[];
+  /** XP awards for the session. Present for OSRIC v3 and compatible systems. */
+  xpAwards?: XpAwards;
 }
 
 // ============================================================================
