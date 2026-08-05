@@ -4,3 +4,4 @@ coverage/
 .env
 data/db/*.sqlite
 *.js.map
+config/local.yaml

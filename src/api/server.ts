@@ -6,6 +6,7 @@ import { authMiddleware } from './middleware/auth';
 import { errorHandler } from './middleware/error-handler';
 import { campaignsRouter, loadRulesDefaults } from './routes/campaigns';
 import { sessionsRouter } from './routes/sessions';
+import { settingsRouter } from './routes/settings';
 import { wikiRouter } from './routes/wiki';
 import { HealthResponse } from '../types';
 import { campaignRepo, wikiIndexes } from './container';
@@ -68,6 +69,7 @@ app.get('/api/v1/rules-systems', (_req, res) => {
 // ── Routes ────────────────────────────────────────────────────────────────────
 app.use('/api/v1/campaigns', campaignsRouter);
 app.use('/api/v1/sessions', sessionsRouter);
+app.use('/api/v1/settings', settingsRouter);
 
 // Wiki and NPC routes are nested under campaigns (mergeParams handles :id)
 app.use('/api/v1/campaigns/:id', wikiRouter);
