@@ -100,7 +100,12 @@ settingsRouter.get('/models', async (_req: Request, res: Response, next: NextFun
       }
     }
 
-    res.json({ currentProvider, providers: results });
+    res.json({
+      currentProvider,
+      currentGmModel: config.llm.model,
+      currentRulesModel: config.llm.agents.rules.model ?? config.llm.model,
+      providers: results,
+    });
   } catch (err) {
     next(err);
   }
