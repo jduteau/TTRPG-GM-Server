@@ -38,6 +38,14 @@ const AVAILABLE_MODELS: Record<string, { id: string; description: string }[]> = 
   ],
 };
 
+// Infer suggested role from model ID naming conventions — providers are consistent about this.
+function suggestedRole(modelId: string): 'gm' | 'rules' | 'either' {
+  const id = modelId.toLowerCase();
+  if (/opus|sonnet(?!.*haiku)|^gpt-4o(?!-mini)|^gpt-4(?!o|-turbo-instruct|-3)/.test(id)) return 'gm';
+  if (/haiku|mini|turbo-instruct|gpt-3\.5/.test(id)) return 'rules';
+  return 'either';
+}
+
 const PatchSettingsSchema = z.object({
   gmModel: z.string().min(1).optional(),
   rulesModel: z.string().min(1).optional(),
@@ -63,31 +71,34 @@ const PROVIDER_API_KEY_ENV: Record<string, string> = {
   openai: 'OPENAI_API_KEY',
 };
 
-async function fetchAnthropicModels(apiKey: string): Promise<{ id: string; description: string }[]> {
+type ModelEntry = { id: string; description: string; suggestedFor: 'gm' | 'rules' | 'either' };
+
+async function fetchAnthropicModels(apiKey: string): Promise<ModelEntry[]> {
   const client = new Anthropic({ apiKey, maxRetries: 0, timeout: 10000 });
   const page = await client.models.list({ limit: 100 });
-  return page.data.map((m) => ({ id: m.id, description: m.display_name }));
+  return page.data.map((m) => ({ id: m.id, description: m.display_name, suggestedFor: suggestedRole(m.id) }));
 }
 
-async function fetchOpenAIModels(apiKey: string): Promise<{ id: string; description: string }[]> {
+async function fetchOpenAIModels(apiKey: string): Promise<ModelEntry[]> {
   const client = new OpenAI({ apiKey, maxRetries: 0, timeout: 10000 });
   const page = await client.models.list();
   return page.data
     .filter((m) => m.owned_by === 'openai' && /^(gpt-|o1|o3|o4|chatgpt)/.test(m.id))
     .sort((a, b) => b.created - a.created)
-    .map((m) => ({ id: m.id, description: m.id }));
+    .map((m) => ({ id: m.id, description: m.id, suggestedFor: suggestedRole(m.id) }));
 }
 
 // GET /settings/models
 settingsRouter.get('/models', async (_req: Request, res: Response, next: NextFunction) => {
   try {
     const currentProvider = config.llm.provider;
-    const results: Record<string, { models: { id: string; description: string }[]; source: string }> = {};
+    const results: Record<string, { models: ModelEntry[]; source: string }> = {};
 
     for (const [provider, envVar] of Object.entries(PROVIDER_API_KEY_ENV)) {
       const apiKey = process.env[envVar];
+      const curated = (AVAILABLE_MODELS[provider] ?? []).map((m) => ({ ...m, suggestedFor: suggestedRole(m.id) }));
       if (!apiKey) {
-        results[provider] = { models: AVAILABLE_MODELS[provider] ?? [], source: 'curated' };
+        results[provider] = { models: curated, source: 'curated' };
         continue;
       }
       try {
@@ -96,7 +107,7 @@ settingsRouter.get('/models', async (_req: Request, res: Response, next: NextFun
           : await fetchOpenAIModels(apiKey);
         results[provider] = { models, source: 'api' };
       } catch {
-        results[provider] = { models: AVAILABLE_MODELS[provider] ?? [], source: 'curated' };
+        results[provider] = { models: curated, source: 'curated' };
       }
     }
 
