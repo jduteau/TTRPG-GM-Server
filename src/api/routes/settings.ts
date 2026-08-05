@@ -58,7 +58,7 @@ settingsRouter.get('/', (_req: Request, res: Response, next: NextFunction) => {
       provider: config.llm.provider,
       gmModel: config.llm.model,
       rulesModel: config.llm.agents.rules.model ?? config.llm.model,
-      note: 'Restart the server to apply any changes saved to config/local.yaml.',
+      note: 'Changes via PATCH take effect immediately and are persisted to config/local.yaml.',
     });
   } catch (err) {
     next(err);
@@ -153,9 +153,13 @@ settingsRouter.patch('/', (req: Request, res: Response, next: NextFunction) => {
     local['llm'] = llm;
     fs.writeFileSync(LOCAL_CONFIG_PATH, stringify(local), 'utf8');
 
+    // Mutate the live config so new sessions pick up the change without a restart
+    if (body.gmModel) config.llm.model = body.gmModel;
+    if (body.rulesModel) config.llm.agents.rules.model = body.rulesModel;
+
     res.json({
       updated: body,
-      note: 'Saved to config/local.yaml. Restart the server to apply changes.',
+      note: 'Applied immediately. Also saved to config/local.yaml so the setting survives a restart.',
     });
   } catch (err) {
     next(err);
