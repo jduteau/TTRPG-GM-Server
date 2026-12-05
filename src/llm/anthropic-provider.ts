@@ -40,6 +40,7 @@ export class AnthropicProvider implements LLMProvider {
     });
   }
 
+
   async complete(request: LLMRequest): Promise<LLMResponse> {
     // Cache breakpoint in message history: mark the 3rd-from-last message so
     // all history except the current exchange is served from cache.
@@ -75,7 +76,6 @@ export class AnthropicProvider implements LLMProvider {
       const betaParams = {
         model: this.config.model,
         max_tokens: request.maxTokens ?? this.config.maxTokens ?? 4096,
-        temperature: request.temperature ?? this.config.temperature ?? 0.8,
         messages: betaMessages,
         ...(systemBlock ? { system: systemBlock } : {}),
         ...(tools ? { tools } : {}),
@@ -103,7 +103,6 @@ export class AnthropicProvider implements LLMProvider {
       const params: Anthropic.MessageCreateParamsNonStreaming = {
         model: this.config.model,
         max_tokens: request.maxTokens ?? this.config.maxTokens ?? 4096,
-        temperature: request.temperature ?? this.config.temperature ?? 0.8,
         messages,
         ...(systemBlock ? { system: systemBlock } : {}),
         ...(tools ? { tools } : {}),

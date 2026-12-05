@@ -34,7 +34,6 @@ export class NpcAgent extends BaseAgent {
     const systemPrompt = NpcAgent.buildSystemPrompt(context);
     super(provider, systemPrompt, getNpcTools(), {
       maxTokens: 1024,
-      temperature: 0.9,
     });
     this.npcId = context.npcId;
     this.npcName = context.name;

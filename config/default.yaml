@@ -6,23 +6,20 @@ llm:
   provider: "anthropic"
   apiKeyEnvVar: "ANTHROPIC_API_KEY"
   model: "claude-opus-4-5"
-  temperature: 0.8
   maxTokens: 4096
   timeoutMs: 120000
   agents:
     rules:
-      temperature: 0.2
       maxTokens: 2048
       model: "claude-haiku-4-5-20251001"
     world:
-      temperature: 0.3
       maxTokens: 2048
 
 session:
   maxToolCallsPerTurn: 10
   maxNpcAgentsPerTurn: 3
   gmHistoryWindowSize: 50
-  rulesContextLimit: 80000
+  rulesContextLimit: 120000
 
 wiki:
   excludePatterns:

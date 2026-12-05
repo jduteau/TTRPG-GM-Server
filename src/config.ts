@@ -7,7 +7,6 @@ import { parse } from 'yaml';
 // ============================================================================
 
 export interface AgentOverrideConfig {
-  temperature?: number;
   maxTokens?: number;
   model?: string;
 }
@@ -20,7 +19,6 @@ export interface AppConfig {
     provider: 'anthropic' | 'openai';
     apiKeyEnvVar: string;
     model: string;
-    temperature: number;
     maxTokens: number;
     agents: {
       rules: AgentOverrideConfig;

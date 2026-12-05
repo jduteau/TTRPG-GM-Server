@@ -51,7 +51,6 @@ export class OpenAIProvider implements LLMProvider {
     const params: OpenAI.ChatCompletionCreateParamsNonStreaming = {
       model: this.config.model,
       max_tokens: request.maxTokens ?? this.config.maxTokens ?? 4096,
-      temperature: request.temperature ?? this.config.temperature ?? 0.8,
       messages,
       ...(tools ? { tools } : {}),
     };

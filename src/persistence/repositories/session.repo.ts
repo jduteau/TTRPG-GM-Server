@@ -17,6 +17,7 @@ export interface SessionRepository {
   saveState(sessionId: string, state: SessionState): void;
   loadState(sessionId: string): SessionState | null;
   complete(sessionId: string, writeup: SessionWriteup, recap: string): void;
+  delete(sessionId: string): void;
 }
 
 interface SessionRow {
@@ -183,5 +184,10 @@ export class SqliteSessionRepository implements SessionRepository {
          WHERE id = ?`,
       )
       .run(new Date().toISOString(), JSON.stringify(writeup), recap, sessionId);
+  }
+
+  delete(sessionId: string): void {
+    this.db.prepare('DELETE FROM session_state WHERE session_id = ?').run(sessionId);
+    this.db.prepare('DELETE FROM sessions WHERE id = ?').run(sessionId);
   }
 }

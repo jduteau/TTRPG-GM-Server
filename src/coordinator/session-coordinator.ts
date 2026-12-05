@@ -85,7 +85,6 @@ export interface SessionCoordinatorDeps {
    * Inject a mock factory in tests to avoid real HTTP calls.
    */
   providerFactory?: (overrides?: {
-    temperature?: number;
     maxTokens?: number;
     model?: string;
   }) => LLMProvider;
@@ -123,7 +122,6 @@ export class SessionCoordinator {
   private readonly npcMemoryRepo: NpcMemoryRepository;
   private readonly getDb: (campaignId: string) => Database.Database;
   private readonly providerFactory?: (overrides?: {
-    temperature?: number;
     maxTokens?: number;
     model?: string;
   }) => LLMProvider;
@@ -143,7 +141,6 @@ export class SessionCoordinator {
   // ── LLM Provider Factory ─────────────────────────────────────────────────
 
   private createProvider(overrides?: {
-    temperature?: number;
     maxTokens?: number;
     model?: string;
   }): LLMProvider {
@@ -158,7 +155,6 @@ export class SessionCoordinator {
     const providerConfig: LLMProviderConfig = {
       apiKey,
       model: overrides?.model ?? cfg.model,
-      temperature: overrides?.temperature ?? cfg.temperature,
       maxTokens: overrides?.maxTokens ?? cfg.maxTokens,
     };
     return cfg.provider === 'anthropic'
@@ -926,8 +922,7 @@ Be factual and terse. Do not speculate or add flavour.`,
     runtime.gmAgent.restoreHistory(summarisationHistory);
     let summary = '';
     try {
-      // Temperature 0 for deterministic fact extraction — no creative drift.
-      const response = await runtime.gmAgent.think([], undefined, 0);
+      const response = await runtime.gmAgent.think([]);
       summary = typeof response.content === 'string' ? response.content : '';
     } catch (err) {
       console.error('[SessionCoordinator] History summarisation failed:', err);
@@ -995,112 +990,124 @@ Be factual and terse. Do not speculate or add flavour.`,
     };
     this.sessionRepo.create(session);
 
-    // Reindex wiki
-    let wikiIndex = this.wikiIndexes.get(campaignId);
-    if (!wikiIndex) {
-      const vaultPath = path.join(process.cwd(), 'data', 'vaults', campaignId);
-      const github =
-        campaign.configJson.githubRepo != null
-          ? { githubRepo: campaign.configJson.githubRepo, githubBranch: campaign.configJson.githubBranch }
-          : null;
-      wikiIndex = new WikiIndex(vaultPath, [], github);
-      this.wikiIndexes.set(campaignId, wikiIndex);
-    }
-    const wikiStats = wikiIndex.rebuild();
-
-    // Build world context
-    const briefing = wikiIndex.sessionBriefing({
-      statePagePath: STATE_PAGE_PATH,
-    });
-    const worldContext = this.buildWorldContext(briefing, campaign.configJson);
-
-    // Create rules agent
-    const rulesDir = this.resolveRulesDir(campaign);
-    const rulesProvider = this.createProvider(this.config.llm.agents.rules);
-    const rulesAgent = await RulesAgent.create(rulesProvider, rulesDir, {
-      gameSystem: campaign.rulesSystem,
-      rulesInstructions: campaign.configJson.rulesInstructions,
-      rulesContextLimit: this.config.session.rulesContextLimit,
-    });
-    const rulesSummary = await rulesAgent.generateSessionSummary();
-
-    // Create GM agent
-    const gmProvider = this.createProvider();
-    const gmAgent = new GmAgent(gmProvider, {
-      gameSystem: campaign.rulesSystem,
-      rulesSummary,
-      worldContext,
-      campaignInstructions: campaign.configJson.campaignInstructions,
-      sessionInstructions: instructions,
-      maxToolCallsPerTurn: this.config.session.maxToolCallsPerTurn,
-    });
-
-    // Build runtime
-    const pcStateJson: Record<string, PcSnapshot> = {};
-    for (const pc of briefing.partyMembers) {
-      pcStateJson[pc.name] = pc;
-    }
-
-    const runtime: SessionRuntime = {
-      campaignId,
-      sessionId,
-      sessionNumber,
-      gmAgent,
-      rulesAgent,
-      activeNpcs: new Map(),
-      sceneContext: '',
-      turnCount: 0,
-      pcStateJson,
-      pendingOperatorItems: [],
-    };
-    this.runtimes.set(sessionId, runtime);
-
-    // Pre-warm suggested NPCs
-    for (const npcName of briefing.suggestedPrewarms) {
-      try {
-        await this.handleSpawnNpc({ name: npcName }, runtime, sessionId);
-      } catch (err) {
-        console.warn(`[SessionCoordinator] Pre-warm failed for NPC "${npcName}":`, err);
+    try {
+      // Reindex wiki
+      let wikiIndex = this.wikiIndexes.get(campaignId);
+      if (!wikiIndex) {
+        const vaultPath = path.join(process.cwd(), 'data', 'vaults', campaignId);
+        const github =
+          campaign.configJson.githubRepo != null
+            ? { githubRepo: campaign.configJson.githubRepo, githubBranch: campaign.configJson.githubBranch }
+            : null;
+        wikiIndex = new WikiIndex(vaultPath, [], github);
+        this.wikiIndexes.set(campaignId, wikiIndex);
       }
-    }
+      const wikiStats = wikiIndex.rebuild();
 
-    // Send opening prompt and get initial narrative
-    const openingTurnId = crypto.randomUUID();
-    const openingTurnStartedAt = new Date().toISOString();
+      // Build world context
+      const briefing = wikiIndex.sessionBriefing({
+        statePagePath: STATE_PAGE_PATH,
+      });
+      const worldContext = this.buildWorldContext(briefing, campaign.configJson);
 
-    // Pre-insert the turn row so dice_rolls.turn_id FK is satisfied during runGmTurn.
-    try {
-      const db = this.getDb(campaignId);
-      db.prepare(
-        `INSERT INTO turns (id, session_id, turn_number, player_input, gm_output, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-      ).run(openingTurnId, sessionId, 0, null, '', openingTurnStartedAt);
+      // Create rules agent
+      const rulesDir = this.resolveRulesDir(campaign);
+      const rulesProvider = this.createProvider(this.config.llm.agents.rules);
+      const rulesAgent = await RulesAgent.create(rulesProvider, rulesDir, {
+        gameSystem: campaign.rulesSystem,
+        rulesInstructions: campaign.configJson.rulesInstructions,
+        rulesContextLimit: this.config.session.rulesContextLimit,
+      });
+      const rulesSummary = await rulesAgent.generateSessionSummary();
+
+      // Create GM agent
+      const gmProvider = this.createProvider();
+      const gmAgent = new GmAgent(gmProvider, {
+        gameSystem: campaign.rulesSystem,
+        rulesSummary,
+        worldContext,
+        campaignInstructions: campaign.configJson.campaignInstructions,
+        sessionInstructions: instructions,
+        maxToolCallsPerTurn: this.config.session.maxToolCallsPerTurn,
+      });
+
+      // Build runtime
+      const pcStateJson: Record<string, PcSnapshot> = {};
+      for (const pc of briefing.partyMembers) {
+        pcStateJson[pc.name] = pc;
+      }
+
+      const runtime: SessionRuntime = {
+        campaignId,
+        sessionId,
+        sessionNumber,
+        gmAgent,
+        rulesAgent,
+        activeNpcs: new Map(),
+        sceneContext: '',
+        turnCount: 0,
+        pcStateJson,
+        pendingOperatorItems: [],
+      };
+      this.runtimes.set(sessionId, runtime);
+
+      // Pre-warm suggested NPCs
+      for (const npcName of briefing.suggestedPrewarms) {
+        try {
+          await this.handleSpawnNpc({ name: npcName }, runtime, sessionId);
+        } catch (err) {
+          console.warn(`[SessionCoordinator] Pre-warm failed for NPC "${npcName}":`, err);
+        }
+      }
+
+      // Send opening prompt and get initial narrative
+      const openingTurnId = crypto.randomUUID();
+      const openingTurnStartedAt = new Date().toISOString();
+
+      // Pre-insert the turn row so dice_rolls.turn_id FK is satisfied during runGmTurn.
+      try {
+        const db = this.getDb(campaignId);
+        db.prepare(
+          `INSERT INTO turns (id, session_id, turn_number, player_input, gm_output, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+        ).run(openingTurnId, sessionId, 0, null, '', openingTurnStartedAt);
+      } catch (err) {
+        console.error('[SessionCoordinator] Failed to pre-insert opening turn record:', err);
+      }
+
+      const openingSegments: TurnSegment[] = [];
+      const { narrative } = await this.runGmTurn(
+        'A new session is beginning. Greet the player and set the scene.',
+        runtime,
+        sessionId,
+        (s) => { openingSegments.push(s); onSegment?.(s); },
+        openingTurnId,
+      );
+
+      // Update the opening turn with the actual GM output.
+      try {
+        const db = this.getDb(campaignId);
+        db.prepare(`UPDATE turns SET gm_output = ? WHERE id = ?`).run(narrative, openingTurnId);
+      } catch (err) {
+        console.error('[SessionCoordinator] Failed to update opening turn record:', err);
+      }
+
+      // Save initial state (turn 0)
+      this.sessionRepo.saveState(sessionId, this.buildSessionState(runtime));
+
+      logger.info(`[Coordinator] session started sessionId=${sessionId} sessionNumber=${sessionNumber}`);
+      return { sessionId, sessionNumber, output: openingSegments, wikiStats };
     } catch (err) {
-      console.error('[SessionCoordinator] Failed to pre-insert opening turn record:', err);
+      // Clean up: delete the orphaned session if anything failed
+      logger.error(`[Coordinator] startSession failed, cleaning up sessionId=${sessionId}:`, err);
+      try {
+        this.sessionRepo.delete(sessionId);
+        this.runtimes.delete(sessionId);
+      } catch (cleanupErr) {
+        logger.error(`[Coordinator] Failed to clean up failed session ${sessionId}:`, cleanupErr);
+      }
+      throw err;
     }
-
-    const openingSegments: TurnSegment[] = [];
-    const { narrative } = await this.runGmTurn(
-      'A new session is beginning. Greet the player and set the scene.',
-      runtime,
-      sessionId,
-      (s) => { openingSegments.push(s); onSegment?.(s); },
-      openingTurnId,
-    );
-
-    // Update the opening turn with the actual GM output.
-    try {
-      const db = this.getDb(campaignId);
-      db.prepare(`UPDATE turns SET gm_output = ? WHERE id = ?`).run(narrative, openingTurnId);
-    } catch (err) {
-      console.error('[SessionCoordinator] Failed to update opening turn record:', err);
-    }
-
-    // Save initial state (turn 0)
-    this.sessionRepo.saveState(sessionId, this.buildSessionState(runtime));
-
-    logger.info(`[Coordinator] session started sessionId=${sessionId} sessionNumber=${sessionNumber}`);
-    return { sessionId, sessionNumber, output: openingSegments, wikiStats };
   }
 
   /**

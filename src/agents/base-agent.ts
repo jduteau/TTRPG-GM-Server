@@ -18,20 +18,18 @@ export abstract class BaseAgent {
   protected history: LLMMessage[];
   protected readonly tools: LLMTool[];
   protected readonly maxTokens: number;
-  protected readonly temperature: number;
 
   constructor(
     provider: LLMProvider,
     systemPrompt: string,
     tools: LLMTool[],
-    options: { maxTokens?: number; temperature?: number } = {}
+    options: { maxTokens?: number } = {}
   ) {
     this.provider = provider;
     this.systemPrompt = systemPrompt;
     this.tools = tools;
     this.history = [];
     this.maxTokens = options.maxTokens ?? 4096;
-    this.temperature = options.temperature ?? 0.8;
   }
 
   /**
@@ -41,14 +39,12 @@ export abstract class BaseAgent {
    *
    * @param overrideTools   Replace the default tool set (pass [] for no tools).
    * @param onTextDelta     Streaming callback for text tokens.
-   * @param overrideTemperature  Override the agent's configured temperature for this call.
    */
-  async think(overrideTools?: LLMTool[], onTextDelta?: (delta: string) => void, overrideTemperature?: number): Promise<LLMResponse> {
+  async think(overrideTools?: LLMTool[], onTextDelta?: (delta: string) => void): Promise<LLMResponse> {
     const request: LLMRequest = {
       messages: this.history,
       tools: overrideTools ?? this.tools,
       maxTokens: this.maxTokens,
-      temperature: overrideTemperature ?? this.temperature,
       systemPrompt: this.systemPrompt,
       ...(onTextDelta ? { onTextDelta } : {}),
     };

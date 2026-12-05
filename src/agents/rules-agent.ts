@@ -80,7 +80,6 @@ export class RulesAgent extends BaseAgent {
 
     super(provider, systemPrompt, [], {
       maxTokens: options.maxTokens ?? 2048,
-      temperature: 0.2,
     });
 
     this.rulesDir = rulesDir;
@@ -111,7 +110,8 @@ export class RulesAgent extends BaseAgent {
       const { fileDocs, contentHash } = await RulesAgent.resolveFileDocs(provider, rulesDir);
       return new RulesAgent(provider, rulesDir, options, fileDocs, contentHash);
     } catch (err) {
-      logger.warn('[RulesAgent] File upload failed — falling back to inline text mode:', err);
+      const errMsg = err instanceof Error ? err.message : JSON.stringify(err);
+      logger.warn(`[RulesAgent] File upload failed — falling back to inline text mode: ${errMsg}`);
       return new RulesAgent(provider, rulesDir, options);
     }
   }

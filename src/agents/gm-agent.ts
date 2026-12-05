@@ -14,7 +14,6 @@ export interface GmAgentOptions {
   sessionInstructions?: string;
   maxToolCallsPerTurn?: number;
   maxTokens?: number;
-  temperature?: number;
 }
 
 /**
@@ -37,7 +36,6 @@ export class GmAgent extends BaseAgent {
     const systemPrompt = GmAgent.buildSystemPrompt(options);
     super(provider, systemPrompt, getGmTools(), {
       maxTokens: options.maxTokens ?? 4096,
-      temperature: options.temperature ?? 0.8,
     });
     this.maxToolCallsPerTurn = options.maxToolCallsPerTurn ?? 10;
   }

@@ -46,7 +46,6 @@ export interface LLMRequest {
   messages: LLMMessage[];
   tools?: LLMTool[];
   maxTokens?: number;
-  temperature?: number;
   systemPrompt?: string;
   /** Called with each text token as it streams from the provider. Optional. */
   onTextDelta?: (delta: string) => void;
@@ -78,7 +77,6 @@ export interface LLMProvider {
 export interface LLMProviderConfig {
   apiKey: string;
   model: string;
-  temperature?: number;
   maxTokens?: number;
   /** Request timeout in milliseconds. Defaults to 120 000 ms (2 minutes). */
   timeoutMs?: number;
