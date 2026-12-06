@@ -1079,6 +1079,7 @@ Be factual and terse. Do not speculate or add flavour.`,
         rulesSummary,
         worldContext,
         campaignInstructions: campaign.configJson.campaignInstructions,
+        worldCanon: campaign.configJson.worldCanon,
         sessionInstructions: instructions,
         maxToolCallsPerTurn: this.config.session.maxToolCallsPerTurn,
       });
@@ -1212,6 +1213,7 @@ Be factual and terse. Do not speculate or add flavour.`,
       rulesSummary,
       worldContext,
       campaignInstructions: campaign.configJson.campaignInstructions,
+      worldCanon: campaign.configJson.worldCanon,
       maxToolCallsPerTurn: this.config.session.maxToolCallsPerTurn,
     });
     gmAgent.restoreFromHistory(state.gmHistory);

@@ -11,6 +11,8 @@ export interface GmAgentOptions {
   rulesSummary: string;
   worldContext: string;
   campaignInstructions?: string;
+  /** 'strict' for module play (wiki is canon), 'open' for improvised play. Defaults to 'open'. */
+  worldCanon?: 'strict' | 'open';
   sessionInstructions?: string;
   maxToolCallsPerTurn?: number;
   maxTokens?: number;
@@ -60,7 +62,11 @@ export class GmAgent extends BaseAgent {
     const templatePath = path.join(__dirname, '..', 'prompts', 'gm-base.txt');
     let template = fs.readFileSync(templatePath, 'utf-8');
 
+    const canonFile = options.worldCanon === 'strict' ? 'world-canon-strict.txt' : 'world-canon-open.txt';
+    const worldCanon = fs.readFileSync(path.join(__dirname, '..', 'prompts', canonFile), 'utf-8').trim();
+
     template = template
+      .replace('{world_canon}', () => worldCanon)
       .replace('{game_system}', options.gameSystem)
       .replace('{rules_summary}', options.rulesSummary)
       .replace('{world_context}', options.worldContext)

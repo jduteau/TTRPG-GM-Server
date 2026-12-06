@@ -95,6 +95,12 @@ export interface CampaignConfig {
   partyLineTemplate: string;
   campaignInstructions?: string;
   rulesInstructions?: string;
+  /**
+   * How tightly the GM must follow the wiki.
+   *  - 'strict': published-module play; the wiki is canon and the GM may not invent beyond it.
+   *  - 'open':   improvised play; the GM invents freely but never contradicts the wiki. (default)
+   */
+  worldCanon?: 'strict' | 'open';
 }
 
 export interface Campaign {

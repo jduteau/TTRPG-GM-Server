@@ -76,6 +76,7 @@ const CreateCampaignSchema = z.object({
   partyLineTemplate: z.string().min(1).optional(),
   campaignInstructions: z.string().optional(),
   rulesInstructions: z.string().optional(),
+  worldCanon: z.enum(['strict', 'open']).optional(),
 });
 
 const PatchCampaignSchema = CreateCampaignSchema.partial();
@@ -112,6 +113,7 @@ campaignsRouter.post('/', (req: Request<Record<string, never>>, res: Response, n
       partyLineTemplate,
       campaignInstructions: body.campaignInstructions ?? defaults.campaignInstructions,
       rulesInstructions: body.rulesInstructions ?? defaults.rulesInstructions,
+      worldCanon: body.worldCanon,
     };
     const campaign: Campaign = {
       id,
@@ -168,7 +170,8 @@ campaignsRouter.patch('/:id', (req: Request<{ id: string }>, res: Response, next
       body.statePageTemplate !== undefined ||
       body.partyLineTemplate !== undefined ||
       body.campaignInstructions !== undefined ||
-      body.rulesInstructions !== undefined;
+      body.rulesInstructions !== undefined ||
+      body.worldCanon !== undefined;
 
     if (anyConfigChanged) {
       fields.configJson = {
@@ -185,6 +188,7 @@ campaignsRouter.patch('/:id', (req: Request<{ id: string }>, res: Response, next
         ...(body.rulesInstructions !== undefined
           ? { rulesInstructions: body.rulesInstructions }
           : {}),
+        ...(body.worldCanon !== undefined ? { worldCanon: body.worldCanon } : {}),
       };
     }
 
