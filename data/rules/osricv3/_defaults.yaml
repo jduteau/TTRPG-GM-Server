@@ -46,3 +46,13 @@ campaignInstructions: |
   Party TXP is the sum of each PC's TXP — the XP needed to advance from the start of their current level to the next level. Do not include retainers.
 
   At the end of the session you will be asked to calculate full XP awards for all three sources and report a per-character share for each PC.
+
+  ## Natural 1s and 20s (Official Rules Only)
+
+  This campaign uses the official OSRIC rules for natural die rolls. There are NO house rules for them.
+  - To-hit rolls: a natural 20 is NOT an automatic hit and a natural 1 is NOT an automatic miss.
+    Compare the modified roll against the target's AC as normal.
+  - There are NO critical hits and NO fumbles. A natural 20 never adds, doubles or maximises damage,
+    and a natural 1 never causes a dropped weapon or any other special result. Damage is always rolled normally.
+  - Saving throws: a natural 1 always fails. A natural 20 is NOT an automatic success.
+  - Only apply a natural-roll effect when a specific weapon, magic item, spell or monster ability says so.

@@ -405,7 +405,15 @@ export class SessionCoordinator {
       };
     }
 
-    const npcId = crypto.randomUUID();
+    // One npcs row per NPC per campaign: reuse the existing row (and its id) when this
+    // NPC has appeared in an earlier session, so first/last encountered and status persist.
+    let existingNpc: NpcRecord | null = null;
+    try {
+      existingNpc = this.npcRepo.findByName(runtime.campaignId, input.name);
+    } catch (err) {
+      console.error('[SessionCoordinator] npcRepo.findByName failed:', err);
+    }
+    const npcId = existingNpc?.id ?? crypto.randomUUID();
     const now = new Date().toISOString();
 
     // Load any existing session memories
@@ -443,21 +451,29 @@ export class SessionCoordinator {
     const npcAgent = new NpcAgent(npcProvider, context);
     runtime.activeNpcs.set(npcId, npcAgent);
 
-    const npcRecord: NpcRecord = {
-      id: npcId,
-      campaignId: runtime.campaignId,
-      name: input.name,
-      wikiPath: wikiResult.pages[0]?.path ?? null,
-      status: 'alive',
-      firstEncounteredSession: runtime.sessionNumber,
-      lastEncounteredSession: runtime.sessionNumber,
-      createdAt: now,
-      updatedAt: now,
-    };
     try {
-      this.npcRepo.upsert(npcRecord);
+      if (existingNpc) {
+        this.npcRepo.recordEncounter(
+          npcId,
+          runtime.sessionNumber,
+          wikiResult.pages[0]?.path ?? null,
+        );
+      } else {
+        const npcRecord: NpcRecord = {
+          id: npcId,
+          campaignId: runtime.campaignId,
+          name: input.name,
+          wikiPath: wikiResult.pages[0]?.path ?? null,
+          status: 'alive',
+          firstEncounteredSession: runtime.sessionNumber,
+          lastEncounteredSession: runtime.sessionNumber,
+          createdAt: now,
+          updatedAt: now,
+        };
+        this.npcRepo.upsert(npcRecord);
+      }
     } catch (err) {
-      console.error('[SessionCoordinator] npcRepo.upsert failed:', err);
+      console.error('[SessionCoordinator] npcRepo write failed:', err);
     }
 
     return { success: true, npcId, name: input.name, hasWikiPage };

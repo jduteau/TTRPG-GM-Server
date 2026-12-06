@@ -389,6 +389,44 @@ describe('NpcRepository', () => {
     expect(result!.lastEncounteredSession).toBe(4);
     expect(result!.firstEncounteredSession).toBe(1); // unchanged
   });
+
+  it('findByName() ignores case and hyphen/space/underscore differences', () => {
+    repo.upsert({ ...NPC, name: 'Old-Man-Harker' });
+    expect(repo.findByName('camp-1', 'old man harker')?.id).toBe('npc-1');
+    expect(repo.findByName('camp-1', 'Old_Man_Harker')?.id).toBe('npc-1');
+    expect(repo.findByName('camp-1', 'Someone Else')).toBeNull();
+  });
+
+  it('findByName() is scoped to the campaign', () => {
+    db.prepare(
+      `INSERT INTO campaigns (id, name, rules_system, created_at, config_json)
+       VALUES ('camp-2', 'Other', 'D&D 5e', '2026-01-01T00:00:00.000Z', '{}')`,
+    ).run();
+    repo.upsert({ ...NPC, campaignId: 'camp-2' });
+    expect(repo.findByName('camp-1', NPC.name)).toBeNull();
+  });
+
+  it('recordEncounter() keeps first session, advances last, and preserves status', () => {
+    repo.upsert({ ...NPC, status: 'dead', firstEncounteredSession: 2, lastEncounteredSession: 2 });
+    repo.recordEncounter('npc-1', 3);
+
+    const result = repo.getById('npc-1');
+    expect(result!.firstEncounteredSession).toBe(2);
+    expect(result!.lastEncounteredSession).toBe(3);
+    expect(result!.status).toBe('dead');
+  });
+
+  it('recordEncounter() never moves last_encountered_session backwards', () => {
+    repo.upsert({ ...NPC, firstEncounteredSession: 1, lastEncounteredSession: 5 });
+    repo.recordEncounter('npc-1', 3);
+    expect(repo.getById('npc-1')!.lastEncounteredSession).toBe(5);
+  });
+
+  it('recordEncounter() keeps the existing wikiPath when none is supplied', () => {
+    repo.upsert(NPC);
+    repo.recordEncounter('npc-1', 2, null);
+    expect(repo.getById('npc-1')!.wikiPath).toBe('Wiki/NPCs/Burne');
+  });
 });
 
 // ---------------------------------------------------------------------------
