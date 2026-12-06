@@ -19,7 +19,7 @@ const DEFAULT_TIMEOUT_MS = 120000;
  * - Tool call in response: `content` array contains { type: "tool_use", id, name, input } blocks
  * - Tool call input: `input` is already a parsed object (no JSON.parse needed)
  * - Tool result injection: user message with content: [{ type: "tool_result", tool_use_id, content }]
- * - Stop reason: `stop_reason: "tool_use"` or `"end_turn"` (not "tool_calls" / "stop")
+ * - Stop reason: `stop_reason: "tool_use"`, `"end_turn"`, `"max_tokens"`, or `"pause_turn"`
  * - Multiple tool calls: multiple `tool_use` blocks in a single `content` array
  *
  * CRITICAL: every tool_use block must have a corresponding tool_result injected,
@@ -351,6 +351,8 @@ export class AnthropicProvider implements LLMProvider {
         return 'tool_use';
       case 'max_tokens':
         return 'max_tokens';
+      case 'pause_turn':
+        return 'pause_turn';
       default:
         return 'end_turn';
     }

@@ -162,6 +162,19 @@ describe('AnthropicProvider', () => {
       expect(result.stopReason).toBe('max_tokens');
     });
 
+    it('maps stop_reason pause_turn → stopReason pause_turn', async () => {
+      nock(ANTHROPIC_BASE)
+        .post('/v1/messages')
+        .reply(200, anthropicTextResponse('continuation needed...', 'pause_turn'));
+
+      const provider = new AnthropicProvider(anthropicCfg);
+      const result = await provider.complete({
+        messages: [{ role: 'user', content: 'go' }],
+      });
+
+      expect(result.stopReason).toBe('pause_turn');
+    });
+
     it('converts system-role history messages to user messages', async () => {
       let capturedBody: Record<string, unknown> = {};
       nock(ANTHROPIC_BASE)

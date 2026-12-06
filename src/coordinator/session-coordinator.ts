@@ -489,6 +489,8 @@ export class SessionCoordinator {
     npcAgent.appendToHistory({ role: 'user', content: input.prompt });
 
     let npcResponseText = '';
+    let npcPendingResponse = '';
+    let npcContinuationPrompts = 0;
     const maxNpcToolCalls = 3;
     let npcToolCallCount = 0;
 
@@ -509,7 +511,25 @@ export class SessionCoordinator {
       npcResponseText = typeof npcResult.content === 'string' ? npcResult.content : '';
       const npcToolCalls = npcResult.toolCalls ?? [];
 
+      if (npcResult.stopReason === 'max_tokens' || npcResult.stopReason === 'pause_turn') {
+        npcPendingResponse += npcResponseText;
+        npcAgent.appendToHistory({ role: 'assistant', content: npcResponseText });
+        if (npcContinuationPrompts >= 1) {
+          npcResponseText = npcPendingResponse || npcResponseText;
+          break;
+        }
+        npcContinuationPrompts++;
+        npcAgent.appendToHistory({
+          role: 'user',
+          content: 'Please continue from exactly where you left off.',
+        });
+        continue;
+      }
+
       if (npcResult.stopReason === 'end_turn' || npcToolCalls.length === 0 || npcToolCallCount >= maxNpcToolCalls) {
+        if (npcResult.stopReason === 'end_turn' && npcPendingResponse) {
+          npcResponseText = npcPendingResponse + npcResponseText;
+        }
         npcAgent.appendToHistory({ role: 'assistant', content: npcResponseText });
         break;
       }
@@ -711,10 +731,10 @@ export class SessionCoordinator {
 
     const maxToolCalls = runtime.gmAgent.maxToolCallsPerTurn;
     let toolCallCount = 0;
-    let maxTokensHits = 0;
+    let continuationPrompts = 0;
     let narrativeNudgeSent = false;
     let narrative = '';
-    let pendingNarrative = ''; // Buffers max_tokens continuations; flushed only at end_turn
+    let pendingNarrative = ''; // Buffers continuation chunks (max_tokens / pause_turn); flushed only at end_turn
     const npcQueriesThisTurn = { count: 0 };
     const rollCollector: RollSummary[] = [];
     const pendingConsolidations: Promise<void>[] = [];
@@ -758,21 +778,29 @@ export class SessionCoordinator {
         break;
       }
 
-      if (response.stopReason === 'max_tokens') {
-        maxTokensHits++;
-        if (maxTokensHits >= 2) {
-          console.warn('[SessionCoordinator] max_tokens hit twice — returning partial response');
+      if (response.stopReason === 'max_tokens' || response.stopReason === 'pause_turn') {
+        continuationPrompts++;
+        if (continuationPrompts >= 2) {
+          const reasonLabel = response.stopReason === 'pause_turn' ? 'pause_turn' : 'max_tokens';
+          console.warn(`[SessionCoordinator] ${reasonLabel} hit twice — returning partial response`);
           narrative = pendingNarrative + responseText;
-          if (!narrative) narrative = '[Narrative truncated due to length limit]';
+          if (!narrative) {
+            narrative = response.stopReason === 'pause_turn'
+              ? '[Narrative paused before completion]'
+              : '[Narrative truncated due to length limit]';
+          }
           runtime.gmAgent.appendToHistory({ role: 'assistant', content: responseText });
           break;
         }
-        // First truncation: buffer and ask to continue.
+        // First continuation stop: buffer and ask to continue.
         // Do NOT flush into narrative yet — if tool calls follow this continuation,
         // the buffered text was pre-tool reasoning and should be discarded.
         pendingNarrative += responseText;
         runtime.gmAgent.appendToHistory({ role: 'assistant', content: responseText });
-        runtime.gmAgent.appendToHistory({ role: 'user', content: 'Please continue.' });
+        runtime.gmAgent.appendToHistory({
+          role: 'user',
+          content: 'Please continue from exactly where you left off.',
+        });
         continue;
       }
 
@@ -1362,9 +1390,38 @@ Be factual and terse. Do not speculate or add flavour.`,
           : 'Your response was not valid JSON. Please respond with valid JSON only matching the SessionWriteup schema.';
       try {
         runtime.gmAgent.appendToHistory({ role: 'user', content: prompt });
-        const response = await runtime.gmAgent.think([]);
-        const raw = typeof response.content === 'string' ? response.content : '';
-        runtime.gmAgent.appendToHistory({ role: 'assistant', content: raw });
+        let raw = '';
+        let continuationPrompts = 0;
+        while (true) {
+          const response = await runtime.gmAgent.think([]);
+          const chunk = typeof response.content === 'string' ? response.content : '';
+          raw += chunk;
+          runtime.gmAgent.appendToHistory({ role: 'assistant', content: chunk });
+
+          if (response.stopReason === 'max_tokens' || response.stopReason === 'pause_turn') {
+            continuationPrompts++;
+            if (continuationPrompts >= 2) {
+              const reasonLabel = response.stopReason === 'pause_turn' ? 'pause_turn' : 'max_tokens';
+              console.warn(
+                `[SessionCoordinator] endSession: ${reasonLabel} hit twice on attempt ${attempt + 1} — parsing partial writeup`,
+              );
+              break;
+            }
+            runtime.gmAgent.appendToHistory({
+              role: 'user',
+              content: 'Please continue from exactly where you left off. Return only JSON with no commentary.',
+            });
+            continue;
+          }
+
+          if (response.stopReason !== 'end_turn') {
+            console.warn(
+              `[SessionCoordinator] endSession: unexpected stop reason ${response.stopReason} on attempt ${attempt + 1}`,
+            );
+          }
+          break;
+        }
+
         writeup = parseSessionWriteup(raw, sessionId);
         if (writeup) break;
         console.warn(`[SessionCoordinator] endSession: malformed writeup on attempt ${attempt + 1}`);

@@ -60,7 +60,7 @@ export interface ToolCall {
 export interface LLMResponse {
   content: string;
   toolCalls?: ToolCall[];
-  stopReason: 'end_turn' | 'tool_use' | 'max_tokens';
+  stopReason: 'end_turn' | 'tool_use' | 'max_tokens' | 'pause_turn';
   usage: { inputTokens: number; outputTokens: number };
 }
 
