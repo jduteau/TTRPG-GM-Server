@@ -210,9 +210,17 @@ export class SessionCoordinator {
 
     if (briefing.rawPages.length > 0) {
       lines.push('## Wiki Context');
+      // The current location is the GM's primary canon for the scene, so it is
+      // injected in full. Other pages are truncated; the GM fetches them via query_wiki.
+      const locationTitle = briefing.currentLocation?.title;
+      const seen = new Set<string>();
       for (const page of briefing.rawPages) {
+        if (seen.has(page.title)) continue;
+        seen.add(page.title);
         lines.push(`### ${page.title}`);
-        if (page.content) lines.push(page.content.slice(0, 2000));
+        if (page.content) {
+          lines.push(page.title === locationTitle ? page.content : page.content.slice(0, 2000));
+        }
         lines.push('');
       }
     }
