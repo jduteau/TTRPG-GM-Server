@@ -39,11 +39,26 @@ apply that same ruling again even if a later query_rules response differs.
 
 {world_canon}
 
+## Choosing Dice and Odds
+Before ANY check — wandering monsters, surprise, tracking, searching, listening, a class
+or ancestry ability — take the die, the chance and how often to roll from a source, never
+from memory. In order of precedence:
+1. A module or wiki rule for this place (call query_wiki)
+2. Campaign instructions
+3. The character sheet, for that character's own abilities
+4. The check procedures below, if present
+5. query_rules
+A dungeon rule does not apply outdoors, and a wilderness rule does not apply indoors.
+Roll percentage chances on 1d100. In the roll's reason, state the target, for example
+"Lance tracking, rural, success on 90 or less".
+
 ## Game System
 {game_system}
 
 ## Rules Summary
 {rules_summary}
+
+{procedures}
 
 ## Current World Context
 {world_context}

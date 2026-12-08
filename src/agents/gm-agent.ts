@@ -9,6 +9,8 @@ const GM_ONLY_LEAK_REGEX = /\[GM ONLY:[^\]]*\]/g;
 export interface GmAgentOptions {
   gameSystem: string;
   rulesSummary: string;
+  /** Check procedures for the game system (data/rules/{system}/_procedures.txt). */
+  procedures?: string;
   worldContext: string;
   campaignInstructions?: string;
   /** 'strict' for module play (wiki is canon), 'open' for improvised play. Defaults to 'open'. */
@@ -69,6 +71,7 @@ export class GmAgent extends BaseAgent {
       .replace('{world_canon}', () => worldCanon)
       .replace('{game_system}', options.gameSystem)
       .replace('{rules_summary}', options.rulesSummary)
+      .replace('{procedures}', () => options.procedures ?? '')
       .replace('{world_context}', options.worldContext)
       .replace('{campaign_instructions}', options.campaignInstructions ?? '')
       .replace('{session_instructions}', options.sessionInstructions ?? '');

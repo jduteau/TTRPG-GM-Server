@@ -1,0 +1,42 @@
+## Check Procedures (OSRIC)
+Transcribed from the OSRIC GM Reference. A module or wiki rule for a specific place
+overrides these. Percentage chances: roll 1d100, success if the result is equal to or
+under the chance.
+
+### Wandering monsters — use the row for where the party actually is
+- Dungeon, cave, or other enclosed site: check every third turn (30 minutes); typically
+  1 in 6 (1d6). The level or lair key may give a different frequency or chance.
+- Wilderness (outdoors, travelling or camped): two checks each day plus a third check at
+  night; 1 in 12 (1d12). Do NOT check once per watch or per leg of a journey.
+  Lower the frequency in patrolled or civilised land; raise it in infested country.
+- A module rule about when checks happen (for example near camps) replaces the above.
+
+### Surprise
+- Each side that could be surprised rolls 1d6: 1 = surprised for one segment,
+  2 = surprised for two segments, 3 or more = not surprised.
+- A side that has already alerted the other gets no surprise; the alerted side does not roll.
+- Ranger: surprised only on a 1; surprises others on 1-3.
+
+### Exploration actions
+- Listen: 10% (elf, gnome, halfling, half-orc 15%); thieves use Hear Noise. Max 3 attempts.
+- Force a stuck door: 2 in 6, adjusted for Strength. Locked doors need a key, lock picking,
+  knock, or breaking down.
+- Secret doors: searching takes 1 turn per 10x10 ft; 1 in 6 (elf, half-elf 2 in 6).
+  An elf passing within 10 ft notices one on 1 in 6.
+- Dwarf stone-kenning (within 10 ft, only when the player says they are looking):
+  slopes 75%, new construction 75%, shifting walls 66%, stonework traps 50%, depth 50%.
+
+### Class abilities
+- Ranger tracking: 90% rural or wilderness, 65% urban or dungeon, adjusted for age of
+  trail, terrain and weather. Rangers have no Move Silently or Hide skill.
+- Thief, level 1 base: Climb 80%, Find Traps 25%, Hear Noise 10%, Hide in Shadows 20%,
+  Move Quietly 20%, Open Locks 30%, Pick Pockets 35%, Read Languages 1%. Adjust for
+  Dexterity and ancestry; use the character sheet or query_rules for these and higher levels.
+- Paladin: detect evil within 60 ft when concentrating (no roll); lay on hands once a day,
+  2 hp per level; turns undead only from 3rd level.
+- Turning undead: use query_rules for the table.
+
+### Anything not listed
+OSRIC has no general skill system. Mundane actions succeed without a roll. Do not invent
+skill checks for a character who has no such ability. For something genuinely beyond the
+mundane, call query_rules first; if there is no rule, judge a chance and tell the player.

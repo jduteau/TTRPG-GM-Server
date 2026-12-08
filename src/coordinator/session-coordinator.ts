@@ -1,3 +1,4 @@
+import * as fs from 'fs';
 import * as crypto from 'crypto';
 import * as path from 'path';
 import Database from 'better-sqlite3';
@@ -168,6 +169,12 @@ export class SessionCoordinator {
     return template.replace(/\{(\w+)\}/g, (_, key: string) => String(fields[key] ?? ''));
   }
 
+  /** Hand-written check procedures for a rules system; empty when the system has none. */
+  private loadProcedures(rulesDir: string): string {
+    const file = path.join(rulesDir, '_procedures.txt');
+    return fs.existsSync(file) ? fs.readFileSync(file, 'utf-8').trim() : '';
+  }
+
   private buildWorldContext(briefing: SessionBriefing, campaignConfig: CampaignConfig): string {
     if (briefing.situation.startsWith('[Warning:')) {
       return briefing.situation;
@@ -210,16 +217,19 @@ export class SessionCoordinator {
 
     if (briefing.rawPages.length > 0) {
       lines.push('## Wiki Context');
-      // The current location is the GM's primary canon for the scene, so it is
-      // injected in full. Other pages are truncated; the GM fetches them via query_wiki.
+      // The current location and the party's character sheets are injected in full: the
+      // GM needs every ability and room detail. Other pages are truncated; the GM
+      // fetches them via query_wiki.
       const locationTitle = briefing.currentLocation?.title;
+      const partyPaths = new Set(briefing.partyMembers.map((pc) => pc.wikiPath));
       const seen = new Set<string>();
       for (const page of briefing.rawPages) {
         if (seen.has(page.title)) continue;
         seen.add(page.title);
         lines.push(`### ${page.title}`);
         if (page.content) {
-          lines.push(page.title === locationTitle ? page.content : page.content.slice(0, 2000));
+          const inFull = page.title === locationTitle || partyPaths.has(page.path);
+          lines.push(inFull ? page.content : page.content.slice(0, 2000));
         }
         lines.push('');
       }
@@ -1077,6 +1087,7 @@ Be factual and terse. Do not speculate or add flavour.`,
       const gmAgent = new GmAgent(gmProvider, {
         gameSystem: campaign.rulesSystem,
         rulesSummary,
+        procedures: this.loadProcedures(rulesDir),
         worldContext,
         campaignInstructions: campaign.configJson.campaignInstructions,
         worldCanon: campaign.configJson.worldCanon,
@@ -1211,6 +1222,7 @@ Be factual and terse. Do not speculate or add flavour.`,
     const gmAgent = new GmAgent(gmProvider, {
       gameSystem: campaign.rulesSystem,
       rulesSummary,
+      procedures: this.loadProcedures(rulesDir),
       worldContext,
       campaignInstructions: campaign.configJson.campaignInstructions,
       worldCanon: campaign.configJson.worldCanon,
