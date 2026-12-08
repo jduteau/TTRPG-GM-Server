@@ -18,6 +18,8 @@ export abstract class BaseAgent {
   protected history: LLMMessage[];
   protected readonly tools: LLMTool[];
   protected readonly maxTokens: number;
+  /** Set by agents whose cached prompt should survive long gaps between calls. */
+  protected readonly longCache: boolean = false;
 
   constructor(
     provider: LLMProvider,
@@ -46,6 +48,7 @@ export abstract class BaseAgent {
       tools: overrideTools ?? this.tools,
       maxTokens: this.maxTokens,
       systemPrompt: this.systemPrompt,
+      ...(this.longCache ? { longCache: true } : {}),
       ...(onTextDelta ? { onTextDelta } : {}),
     };
     return this.provider.complete(request);
@@ -55,6 +58,8 @@ export abstract class BaseAgent {
    * Appends a message to the conversation history.
    */
   appendToHistory(message: LLMMessage): void {
+    // A reply can be all thinking, or a refusal; the API rejects an empty assistant turn.
+    if (message.role === 'assistant' && message.content.length === 0) return;
     this.history.push(message);
   }
 

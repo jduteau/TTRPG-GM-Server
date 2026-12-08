@@ -5,3 +5,4 @@ coverage/
 data/db/*.sqlite
 *.js.map
 config/local.yaml
+data/modules/

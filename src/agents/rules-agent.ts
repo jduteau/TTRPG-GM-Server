@@ -79,7 +79,7 @@ export class RulesAgent extends BaseAgent {
     );
 
     super(provider, systemPrompt, [], {
-      maxTokens: options.maxTokens ?? 2048,
+      maxTokens: options.maxTokens ?? 8000,
     });
 
     this.rulesDir = rulesDir;

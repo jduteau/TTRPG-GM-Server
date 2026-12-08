@@ -47,13 +47,13 @@ describe('GmAgent check procedures', () => {
   });
 });
 
-describe('world context page truncation', () => {
+describe('world context pages', () => {
   const page = (title: string, path: string) => ({
     title, path, frontmatter: {}, gmOnly: false, lastModified: '',
     content: 'x'.repeat(2500) + `END-OF-${title}`,
   });
 
-  it('keeps character sheets and the current location whole, and truncates other pages', () => {
+  it('includes every briefing page in full', () => {
     const location = page('Cave', 'Wiki/Locations/Cave.md');
     const pc = page('Aldric', 'Wiki/PCs/Aldric.md');
     const other = page('Plot', 'Wiki/Conspiracy/Plot.md');
@@ -73,6 +73,6 @@ describe('world context page truncation', () => {
 
     expect(out).toContain('END-OF-Cave');
     expect(out).toContain('END-OF-Aldric');
-    expect(out).not.toContain('END-OF-Plot');
+    expect(out).toContain('END-OF-Plot');
   });
 });

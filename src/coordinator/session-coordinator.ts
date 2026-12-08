@@ -32,6 +32,7 @@ import {
   SpawnNpcOutput,
   SpawnNpcOutputNoHint,
   STATE_PAGE_PATH,
+  COMMON_KNOWLEDGE_PAGE_PATH,
   ToolCall,
   TurnRecord,
   TurnSegment,
@@ -144,6 +145,7 @@ export class SessionCoordinator {
   private createProvider(overrides?: {
     maxTokens?: number;
     model?: string;
+    effort?: 'low' | 'medium' | 'high';
   }): LLMProvider {
     if (this.providerFactory) {
       return this.providerFactory(overrides);
@@ -157,10 +159,39 @@ export class SessionCoordinator {
       apiKey,
       model: overrides?.model ?? cfg.model,
       maxTokens: overrides?.maxTokens ?? cfg.maxTokens,
+      effort: overrides?.effort ?? cfg.effort,
     };
     return cfg.provider === 'anthropic'
       ? new AnthropicProvider(providerConfig)
       : new OpenAIProvider(providerConfig);
+  }
+
+  /**
+   * Hand-picked core rules for a rules system, given to the GM in full in place of the
+   * generated summary; empty when the system has none.
+   */
+  private loadCoreRules(rulesDir: string): string {
+    const file = path.join(rulesDir, '_core_rules.txt');
+    return fs.existsSync(file) ? fs.readFileSync(file, 'utf-8').trim() : '';
+  }
+
+  /**
+   * Full text of the adventure modules for a campaign, from data/modules/{campaignId}/.
+   * Kept outside the wiki vault so that published module text is not synced to GitHub.
+   */
+  private loadModuleText(campaignId: string): string {
+    const dir = path.join(process.cwd(), 'data', 'modules', campaignId);
+    if (!fs.existsSync(dir)) return '';
+    const text = fs
+      .readdirSync(dir)
+      .filter((f) => /\.(md|txt)$/i.test(f))
+      .sort()
+      .map((f) => `### Module file: ${f}\n\n${fs.readFileSync(path.join(dir, f), 'utf-8').trim()}`)
+      .join('\n\n');
+    if (text) {
+      logger.info(`[Coordinator] module text loaded ~${Math.round(text.length / 4)} tokens`);
+    }
+    return text;
   }
 
   // ── World Context Builder ────────────────────────────────────────────────
@@ -217,25 +248,36 @@ export class SessionCoordinator {
 
     if (briefing.rawPages.length > 0) {
       lines.push('## Wiki Context');
-      // The current location and the party's character sheets are injected in full: the
-      // GM needs every ability and room detail. Other pages are truncated; the GM
-      // fetches them via query_wiki.
-      const locationTitle = briefing.currentLocation?.title;
-      const partyPaths = new Set(briefing.partyMembers.map((pc) => pc.wikiPath));
+      // Pages are injected in full: a cut-off page reads to the GM as the whole story.
       const seen = new Set<string>();
       for (const page of briefing.rawPages) {
         if (seen.has(page.title)) continue;
         seen.add(page.title);
         lines.push(`### ${page.title}`);
         if (page.content) {
-          const inFull = page.title === locationTitle || partyPaths.has(page.path);
-          lines.push(inFull ? page.content : page.content.slice(0, 2000));
+          lines.push(page.content);
         }
         lines.push('');
       }
     }
 
     return lines.join('\n');
+  }
+
+  /** Body of the campaign's Common Knowledge page; empty when the vault has none. */
+  private loadCommonKnowledge(campaignId: string): string {
+    const page = this.wikiIndexes.get(campaignId)?.getPageByPath(COMMON_KNOWLEDGE_PAGE_PATH);
+    return page?.body.trim() ?? '';
+  }
+
+  private withCommonKnowledge(worldContext: string, campaignId: string): string {
+    const common = this.loadCommonKnowledge(campaignId);
+    if (!common) return worldContext;
+    return (
+      `${worldContext}\n\n## Common Knowledge\n` +
+      'Everyone in the setting knows these facts, including NPCs you voice yourself.\n\n' +
+      common
+    );
   }
 
   // ── NPC Context Assembly ─────────────────────────────────────────────────
@@ -247,16 +289,16 @@ export class SessionCoordinator {
     wikiResult: WikiQueryOutput,
     memories: NpcMemoryRecord[],
     isGroup: boolean,
+    campaignId: string,
   ): NpcContext {
     const mainPage = wikiResult.pages[0] ?? null;
     const fm = mainPage?.frontmatter ?? {};
     const allowedWikiPaths = wikiResult.pages.map((p) => p.path);
 
+    const pageContent = mainPage?.content.trim() ?? '';
+    // With no page, the GM's hint is all the NPC has to go on.
     const description =
-      (fm['description'] as string | undefined) ??
-      (mainPage?.content ? mainPage.content.slice(0, 500) : '') ??
-      hint ??
-      '';
+      (fm['description'] as string | undefined) ?? (pageContent ? '' : (hint ?? ''));
 
     return {
       npcId,
@@ -267,11 +309,15 @@ export class SessionCoordinator {
       trueAllegiance:
         (fm['true_allegiance'] as string | undefined) ??
         (fm['trueAllegiance'] as string | undefined) ??
+        (fm['allegiance_true'] as string | undefined) ??
         '',
       partyRelationship: (fm['party_relationship'] as string | undefined) ?? '',
       gmTruth: (fm['gm_truth'] as string | undefined) ?? '',
       combatStats: fm['combat_stats'] as string | undefined,
       knowledge: (fm['knowledge'] as string | undefined) ?? '',
+      pageContent,
+      commonKnowledge: this.loadCommonKnowledge(campaignId),
+      worldCanon: this.campaignRepo.getById(campaignId)?.configJson.worldCanon,
       memories: memories.map((m) => m.memory),
       wikiPath: mainPage?.path,
       allowedWikiPaths,
@@ -439,6 +485,7 @@ export class SessionCoordinator {
       wikiResult,
       memories,
       input.isGroup ?? false,
+      runtime.campaignId,
     );
 
     // Track missing wiki pages for operator
@@ -545,6 +592,15 @@ export class SessionCoordinator {
       npcResponseText = typeof npcResult.content === 'string' ? npcResult.content : '';
       const npcToolCalls = npcResult.toolCalls ?? [];
 
+      if (npcResult.stopReason === 'refusal') {
+        logger.warn(`[SessionCoordinator] NPC ${npcAgent.npcName}: model refused to answer`);
+        return {
+          npcId: input.npcId,
+          name: npcAgent.npcName,
+          response: `[${npcAgent.npcName} is unresponsive — voice them as GM improvisation]`,
+        };
+      }
+
       if (npcResult.stopReason === 'max_tokens' || npcResult.stopReason === 'pause_turn') {
         npcPendingResponse += npcResponseText;
         npcAgent.appendToHistory({ role: 'assistant', content: npcResponseText });
@@ -576,7 +632,7 @@ export class SessionCoordinator {
       for (const tc of npcToolCalls) {
         npcAssistantContent.push({ type: 'tool_use', id: tc.id, name: tc.name, input: tc.input });
       }
-      npcAgent.appendToHistory({ role: 'assistant', content: npcAssistantContent });
+      npcAgent.appendToHistory({ role: 'assistant', content: npcResult.contentBlocks ?? npcAssistantContent });
 
       // Execute NPC tool calls and inject results
       const npcResultBlocks: ContentBlock[] = [];
@@ -769,6 +825,11 @@ export class SessionCoordinator {
     let narrativeNudgeSent = false;
     let narrative = '';
     let pendingNarrative = ''; // Buffers continuation chunks (max_tokens / pause_turn); flushed only at end_turn
+    // Text from either side of a tool call is a separate passage. The break goes into the
+    // stream and the final narrative alike, so the client's copy stays in step.
+    let breakBeforeNextDelta = false;
+    const addPassage = (soFar: string, passage: string): string =>
+      soFar && passage ? `${soFar}\n\n${passage}` : soFar + passage;
     const npcQueriesThisTurn = { count: 0 };
     const rollCollector: RollSummary[] = [];
     const pendingConsolidations: Promise<void>[] = [];
@@ -784,7 +845,13 @@ export class SessionCoordinator {
         // Stream text deltas so the client sees tokens as they arrive.
         response = await runtime.gmAgent.think(
           overrideTools,
-          (delta) => onSegment({ type: 'text_delta', content: delta }),
+          (delta) => {
+            if (breakBeforeNextDelta && delta) {
+              breakBeforeNextDelta = false;
+              onSegment({ type: 'text_delta', content: '\n\n' });
+            }
+            onSegment({ type: 'text_delta', content: delta });
+          },
         );
       } catch (err) {
         console.error('[SessionCoordinator] GM think() failed:', err);
@@ -792,6 +859,15 @@ export class SessionCoordinator {
       }
 
       const responseText = typeof response.content === 'string' ? response.content : '';
+
+      if (response.stopReason === 'refusal') {
+        logger.warn('[SessionCoordinator] GM: model refused to answer');
+        narrative = addPassage(
+          addPassage(narrative, pendingNarrative + responseText),
+          '[The GM could not respond to that. Try wording it differently.]',
+        );
+        break;
+      }
 
       if (response.stopReason === 'end_turn') {
         const candidate = pendingNarrative + responseText;
@@ -808,7 +884,7 @@ export class SessionCoordinator {
           continue;
         }
         // Append (not overwrite) so any pending narrative from max_tokens continuation is kept.
-        narrative += candidate;
+        narrative = addPassage(narrative, candidate);
         break;
       }
 
@@ -817,7 +893,7 @@ export class SessionCoordinator {
         if (continuationPrompts >= 2) {
           const reasonLabel = response.stopReason === 'pause_turn' ? 'pause_turn' : 'max_tokens';
           console.warn(`[SessionCoordinator] ${reasonLabel} hit twice — returning partial response`);
-          narrative = pendingNarrative + responseText;
+          narrative = addPassage(narrative, pendingNarrative + responseText);
           if (!narrative) {
             narrative = response.stopReason === 'pause_turn'
               ? '[Narrative paused before completion]'
@@ -842,16 +918,17 @@ export class SessionCoordinator {
       const toolCalls = response.toolCalls ?? [];
       if (toolCalls.length === 0) {
         // Unexpected: treat as end_turn
-        narrative = pendingNarrative + responseText;
-        runtime.gmAgent.appendToHistory({ role: 'assistant', content: narrative });
+        narrative = addPassage(narrative, pendingNarrative + responseText);
+        runtime.gmAgent.appendToHistory({ role: 'assistant', content: responseText });
         break;
       }
 
       // Accumulate text that appears alongside tool calls — the model legitimately
       // writes player-facing narrative and then calls tools (e.g. roll_dice) in the same
       // response.
-      narrative += pendingNarrative + responseText;
+      narrative = addPassage(narrative, pendingNarrative + responseText);
       pendingNarrative = '';
+      breakBeforeNextDelta = narrative.length > 0;
       const assistantContent: ContentBlock[] = [];
       if (responseText) {
         assistantContent.push({ type: 'text', content: responseText });
@@ -859,7 +936,7 @@ export class SessionCoordinator {
       for (const tc of toolCalls) {
         assistantContent.push({ type: 'tool_use', id: tc.id, name: tc.name, input: tc.input });
       }
-      runtime.gmAgent.appendToHistory({ role: 'assistant', content: assistantContent });
+      runtime.gmAgent.appendToHistory({ role: 'assistant', content: response.contentBlocks ?? assistantContent });
 
       // Execute tools and inject results
       const toolResults = await this.executeToolBatch(
@@ -977,7 +1054,7 @@ Use exactly this format:
 - Active quest / objective and its current status
 - Any unresolved threads or pending decisions
 
-Be factual and terse. Do not speculate or add flavour.`,
+Be factual and terse. Do not speculate or add flavour. State each fact once, and keep the whole summary under 2,500 words.`,
       },
     ];
 
@@ -985,10 +1062,25 @@ Be factual and terse. Do not speculate or add flavour.`,
     let summary = '';
     try {
       const response = await runtime.gmAgent.think([]);
-      summary = typeof response.content === 'string' ? response.content : '';
+      const text = typeof response.content === 'string' ? response.content : '';
+      if (response.stopReason === 'end_turn') {
+        summary = text.trim();
+      } else {
+        logger.warn(`[SessionCoordinator] history summary incomplete (stopReason=${response.stopReason})`);
+      }
     } catch (err) {
       console.error('[SessionCoordinator] History summarisation failed:', err);
     }
+
+    // A partial or empty summary would erase events. Keep the history and try again next turn.
+    if (!summary) {
+      logger.warn('[SessionCoordinator] keeping full history; summary not applied');
+      runtime.gmAgent.restoreHistory(history);
+      return;
+    }
+    logger.info(
+      `[SessionCoordinator] summarised ${toSummarise.length} messages into ${summary.length} characters`,
+    );
 
     const summaryMessage: LLMMessage = {
       role: 'user',
@@ -1070,7 +1162,10 @@ Be factual and terse. Do not speculate or add flavour.`,
       const briefing = wikiIndex.sessionBriefing({
         statePagePath: STATE_PAGE_PATH,
       });
-      const worldContext = this.buildWorldContext(briefing, campaign.configJson);
+      const worldContext = this.withCommonKnowledge(
+        this.buildWorldContext(briefing, campaign.configJson),
+        campaignId,
+      );
 
       // Create rules agent
       const rulesDir = this.resolveRulesDir(campaign);
@@ -1080,7 +1175,8 @@ Be factual and terse. Do not speculate or add flavour.`,
         rulesInstructions: campaign.configJson.rulesInstructions,
         rulesContextLimit: this.config.session.rulesContextLimit,
       });
-      const rulesSummary = await rulesAgent.generateSessionSummary();
+      const rulesSummary =
+        this.loadCoreRules(rulesDir) || (await rulesAgent.generateSessionSummary());
 
       // Create GM agent
       const gmProvider = this.createProvider();
@@ -1088,6 +1184,7 @@ Be factual and terse. Do not speculate or add flavour.`,
         gameSystem: campaign.rulesSystem,
         rulesSummary,
         procedures: this.loadProcedures(rulesDir),
+        moduleText: this.loadModuleText(campaignId),
         worldContext,
         campaignInstructions: campaign.configJson.campaignInstructions,
         worldCanon: campaign.configJson.worldCanon,
@@ -1205,7 +1302,10 @@ Be factual and terse. Do not speculate or add flavour.`,
     const briefing = wikiIndex.sessionBriefing({
       statePagePath: STATE_PAGE_PATH,
     });
-    const worldContext = this.buildWorldContext(briefing, campaign.configJson);
+    const worldContext = this.withCommonKnowledge(
+      this.buildWorldContext(briefing, campaign.configJson),
+      state.campaignId,
+    );
 
     // Recreate rules agent
     const rulesDir = this.resolveRulesDir(campaign);
@@ -1215,7 +1315,8 @@ Be factual and terse. Do not speculate or add flavour.`,
       rulesInstructions: campaign.configJson.rulesInstructions,
       rulesContextLimit: this.config.session.rulesContextLimit,
     });
-    const rulesSummary = await rulesAgent.generateSessionSummary();
+    const rulesSummary =
+      this.loadCoreRules(rulesDir) || (await rulesAgent.generateSessionSummary());
 
     // Recreate GM agent with restored history
     const gmProvider = this.createProvider();
@@ -1223,6 +1324,7 @@ Be factual and terse. Do not speculate or add flavour.`,
       gameSystem: campaign.rulesSystem,
       rulesSummary,
       procedures: this.loadProcedures(rulesDir),
+      moduleText: this.loadModuleText(state.campaignId),
       worldContext,
       campaignInstructions: campaign.configJson.campaignInstructions,
       worldCanon: campaign.configJson.worldCanon,
@@ -1244,7 +1346,7 @@ Be factual and terse. Do not speculate or add flavour.`,
       } catch {}
 
       const context: NpcContext = {
-        ...this.assembleNpcContext(npcId, npcState.npcName, undefined, wikiResult, memories, false),
+        ...this.assembleNpcContext(npcId, npcState.npcName, undefined, wikiResult, memories, false, state.campaignId),
         allowedWikiPaths: npcState.allowedWikiPaths, // restore original scope
       };
 

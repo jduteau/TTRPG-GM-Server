@@ -1,6 +1,6 @@
 import Anthropic, { APIConnectionTimeoutError, toFile } from '@anthropic-ai/sdk';
 import * as fs from 'fs';
-import { DocumentContentBlock, LLMMessage, LLMProvider, LLMProviderConfig, LLMRequest, LLMResponse, ToolCall } from '../types';
+import { ContentBlock, DocumentContentBlock, LLMMessage, LLMProvider, LLMProviderConfig, LLMRequest, LLMResponse, ToolCall } from '../types';
 import { logger } from '../logger';
 
 /** Maximum retry attempts on transient errors. */
@@ -9,6 +9,10 @@ const MAX_RETRIES = 3;
 const BASE_DELAY_MS = 500;
 /** Default request timeout (ms). Anthropic SDK default is 10 min — too long for hung streams. */
 const DEFAULT_TIMEOUT_MS = 120000;
+/** Replies allowed to be longer than this are streamed so they don't hit the request timeout. */
+const STREAM_ABOVE_TOKENS = 4096;
+/** Models that think adaptively and accept an effort level. */
+const ADAPTIVE_MODELS = /claude-(opus|sonnet|haiku)-5/;
 
 /**
  * Anthropic Messages API provider.
@@ -42,12 +46,34 @@ export class AnthropicProvider implements LLMProvider {
 
 
   async complete(request: LLMRequest): Promise<LLMResponse> {
+    const history = AnthropicProvider.pruneThinking(
+      request.messages,
+      (request.tools?.length ?? 0) > 0,
+    );
+
     // Cache breakpoint in message history: mark the 3rd-from-last message so
     // all history except the current exchange is served from cache.
-    const cacheBreakpointIndex =
-      request.messages.length >= 4 ? request.messages.length - 3 : undefined;
+    const cacheBreakpointIndex = history.length >= 4 ? history.length - 3 : undefined;
 
-    const hasDocs = AnthropicProvider.messagesHaveDocuments(request.messages);
+    const hasDocs = AnthropicProvider.messagesHaveDocuments(history);
+    const hasTools = (request.tools?.length ?? 0) > 0;
+    // Longer-lived cache for the GM (players pause between turns) and for the rules documents.
+    const prefixCache =
+      (request.longCache && hasTools) || hasDocs
+        ? { type: 'ephemeral' as const, ttl: '1h' as const }
+        : { type: 'ephemeral' as const };
+
+    const maxTokens = request.maxTokens ?? this.config.maxTokens ?? 4096;
+    const adaptive = ADAPTIVE_MODELS.test(this.config.model);
+    // 'summarized' lets the log show what the model wrote between tool calls.
+    const thinkingParams = adaptive
+      ? {
+          thinking: { type: 'adaptive' as const, display: 'summarized' as const },
+          ...(this.config.effort ? { output_config: { effort: this.config.effort } } : {}),
+        }
+      : {};
+    const onTextDelta =
+      request.onTextDelta ?? (maxTokens > STREAM_ABOVE_TOKENS ? () => {} : undefined);
 
     const tools: Anthropic.Tool[] | undefined =
       request.tools && request.tools.length > 0
@@ -57,33 +83,33 @@ export class AnthropicProvider implements LLMProvider {
             input_schema: t.inputSchema as Anthropic.Tool.InputSchema,
             // Cache breakpoint after the last tool — caches the full tool list.
             ...(i === request.tools!.length - 1
-              ? { cache_control: { type: 'ephemeral' as const } }
+              ? { cache_control: prefixCache }
               : {}),
           }))
         : undefined;
 
     const systemBlock = request.systemPrompt
-      ? [{ type: 'text' as const, text: request.systemPrompt, cache_control: { type: 'ephemeral' as const } }]
+      ? [{ type: 'text' as const, text: request.systemPrompt, cache_control: prefixCache }]
       : undefined;
 
-    logger.info(`[Anthropic] → model=${this.config.model} messages=${request.messages.length} tools=${tools?.length ?? 0}${hasDocs ? ' [files]' : ''}`);
+    logger.info(`[Anthropic] → model=${this.config.model} messages=${history.length} tools=${tools?.length ?? 0}${hasDocs ? ' [files]' : ''}`);
 
     let response: Anthropic.Message;
 
     if (hasDocs) {
       // Route to beta messages endpoint with Files API support.
-      const betaMessages = AnthropicProvider.convertMessagesBeta(request.messages, cacheBreakpointIndex);
+      const betaMessages = AnthropicProvider.convertMessagesBeta(history, cacheBreakpointIndex);
       const betaParams = {
         model: this.config.model,
-        max_tokens: request.maxTokens ?? this.config.maxTokens ?? 4096,
+        max_tokens: maxTokens,
         messages: betaMessages,
+        ...thinkingParams,
         ...(systemBlock ? { system: systemBlock } : {}),
         ...(tools ? { tools } : {}),
         betas: ['files-api-2025-04-14' as const],
       };
 
-      if (request.onTextDelta) {
-        const onTextDelta = request.onTextDelta;
+      if (onTextDelta) {
         response = await AnthropicProvider.withRetry(async () => {
           const stream = this.client.beta.messages.stream(betaParams as Parameters<typeof this.client.beta.messages.stream>[0]);
           for await (const chunk of stream) {
@@ -99,11 +125,12 @@ export class AnthropicProvider implements LLMProvider {
         );
       }
     } else {
-      const messages = AnthropicProvider.convertMessages(request.messages, cacheBreakpointIndex);
+      const messages = AnthropicProvider.convertMessages(history, cacheBreakpointIndex);
       const params: Anthropic.MessageCreateParamsNonStreaming = {
         model: this.config.model,
-        max_tokens: request.maxTokens ?? this.config.maxTokens ?? 4096,
+        max_tokens: maxTokens,
         messages,
+        ...thinkingParams,
         ...(systemBlock ? { system: systemBlock } : {}),
         ...(tools ? { tools } : {}),
       };
@@ -111,8 +138,7 @@ export class AnthropicProvider implements LLMProvider {
       logger.debug('[Anthropic] system prompt:', params.system);
       logger.debug('[Anthropic] messages:', params.messages);
 
-      if (request.onTextDelta) {
-        const onTextDelta = request.onTextDelta;
+      if (onTextDelta) {
         response = await AnthropicProvider.withRetry(async () => {
           const stream = this.client.messages.stream({
             ...params,
@@ -140,6 +166,7 @@ export class AnthropicProvider implements LLMProvider {
       content: text,
       toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
       stopReason: AnthropicProvider.normaliseStopReason(response.stop_reason),
+      ...AnthropicProvider.replayBlocks(response.content),
       usage: {
         inputTokens: response.usage.input_tokens,
         outputTokens: response.usage.output_tokens,
@@ -155,7 +182,17 @@ export class AnthropicProvider implements LLMProvider {
         ` toolCalls=${toolCalls.length}`
     );
     logger.debug('[Anthropic] response content:', result.content);
-    if (toolCalls.length > 0) logger.debug('[Anthropic] tool calls:', toolCalls);
+    if (toolCalls.length > 0) {
+      logger.debug('[Anthropic] tool calls:', toolCalls);
+      // What the model wrote on the way to a tool call, to spot narration that went missing.
+      for (const block of response.content) {
+        const written =
+          block.type === 'text' ? block.text : block.type === 'thinking' ? block.thinking : '';
+        if (written.trim()) {
+          logger.info(`[Anthropic] mid-loop ${block.type}: ${written.trim().slice(0, 300).replace(/\n/g, ' ')}`);
+        }
+      }
+    }
 
     return result;
   }
@@ -224,8 +261,12 @@ export class AnthropicProvider implements LLMProvider {
         for (let j = 0; j < msg.content.length; j++) {
           const block = msg.content[j];
           const addCache = isBreakpoint && j === msg.content.length - 1;
+          const isLastDocument =
+            block.type === 'document' && msg.content[j + 1]?.type !== 'document';
 
-          if (block.type === 'text') {
+          if (block.type === 'thinking' || block.type === 'redacted_thinking') {
+            betaContent.push(block);
+          } else if (block.type === 'text') {
             betaContent.push({
               type: 'text',
               text: block.content,
@@ -236,7 +277,7 @@ export class AnthropicProvider implements LLMProvider {
               type: 'document',
               source: { type: 'file', file_id: (block as DocumentContentBlock).fileId },
               title: (block as DocumentContentBlock).title ?? null,
-              ...(addCache ? { cache_control: { type: 'ephemeral' as const } } : {}),
+              ...(isLastDocument ? { cache_control: { type: 'ephemeral' as const, ttl: '1h' as const } } : {}),
             });
           } else if (block.type === 'tool_use') {
             betaContent.push({ type: 'tool_use', id: block.id, name: block.name, input: block.input as Record<string, unknown> });
@@ -307,7 +348,9 @@ export class AnthropicProvider implements LLMProvider {
           const block = msg.content[j];
           const addCache = isBreakpoint && j === msg.content.length - 1;
 
-          if (block.type === 'text') {
+          if (block.type === 'thinking' || block.type === 'redacted_thinking') {
+            anthropicContent.push(block);
+          } else if (block.type === 'text') {
             anthropicContent.push({
               type: 'text',
               text: block.content,
@@ -353,9 +396,57 @@ export class AnthropicProvider implements LLMProvider {
         return 'max_tokens';
       case 'pause_turn':
         return 'pause_turn';
+      case 'refusal':
+        return 'refusal';
       default:
         return 'end_turn';
     }
+  }
+
+  /**
+   * Keeps thinking only for the tool loop in progress, and only while the tools are
+   * unchanged. A thinking block sent back after its tools or history changed can be
+   * rejected; leaving it out is always accepted.
+   */
+  private static pruneThinking(messages: LLMMessage[], hasTools: boolean): LLMMessage[] {
+    let loopStart = -1;
+    messages.forEach((m, i) => {
+      const isToolResult =
+        Array.isArray(m.content) && m.content.some((b) => b.type === 'tool_result');
+      if (m.role !== 'assistant' && !isToolResult) loopStart = i;
+    });
+
+    return messages
+      .map((m, i) => {
+        if (!Array.isArray(m.content) || (hasTools && i > loopStart)) return m;
+        const content = m.content.filter(
+          (b) => b.type !== 'thinking' && b.type !== 'redacted_thinking',
+        );
+        return content.length === m.content.length ? m : { ...m, content };
+      })
+      .filter((m) => m.content.length > 0);
+  }
+
+  /** The assistant turn to store in history, when it has thinking to send back with tool results. */
+  private static replayBlocks(
+    content: Anthropic.ContentBlock[],
+  ): { contentBlocks?: ContentBlock[] } {
+    const hasThinking = content.some((b) => b.type === 'thinking' || b.type === 'redacted_thinking');
+    if (!hasThinking || !content.some((b) => b.type === 'tool_use')) return {};
+
+    const contentBlocks: ContentBlock[] = [];
+    for (const b of content) {
+      if (b.type === 'thinking') {
+        contentBlocks.push({ type: 'thinking', thinking: b.thinking, signature: b.signature });
+      } else if (b.type === 'redacted_thinking') {
+        contentBlocks.push({ type: 'redacted_thinking', data: b.data });
+      } else if (b.type === 'text' && b.text) {
+        contentBlocks.push({ type: 'text', content: b.text });
+      } else if (b.type === 'tool_use') {
+        contentBlocks.push({ type: 'tool_use', id: b.id, name: b.name, input: b.input });
+      }
+    }
+    return { contentBlocks };
   }
 
   /**

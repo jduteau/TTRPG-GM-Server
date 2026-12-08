@@ -29,7 +29,25 @@ export interface DocumentContentBlock {
   title?: string;
 }
 
-export type ContentBlock = TextContentBlock | ToolUseContentBlock | ToolResultContentBlock | DocumentContentBlock;
+/** Model reasoning. Must be sent back unmodified while its tool loop is still running. */
+export interface ThinkingContentBlock {
+  type: 'thinking';
+  thinking: string;
+  signature: string;
+}
+
+export interface RedactedThinkingContentBlock {
+  type: 'redacted_thinking';
+  data: string;
+}
+
+export type ContentBlock =
+  | TextContentBlock
+  | ToolUseContentBlock
+  | ToolResultContentBlock
+  | DocumentContentBlock
+  | ThinkingContentBlock
+  | RedactedThinkingContentBlock;
 
 export interface LLMMessage {
   role: LLMRole;
@@ -42,7 +60,11 @@ export interface LLMTool {
   inputSchema: object;
 }
 
+export type EffortLevel = 'low' | 'medium' | 'high';
+
 export interface LLMRequest {
+  /** Cache tools and system prompt for an hour, for agents whose calls can be far apart. */
+  longCache?: boolean;
   messages: LLMMessage[];
   tools?: LLMTool[];
   maxTokens?: number;
@@ -60,7 +82,9 @@ export interface ToolCall {
 export interface LLMResponse {
   content: string;
   toolCalls?: ToolCall[];
-  stopReason: 'end_turn' | 'tool_use' | 'max_tokens' | 'pause_turn';
+  stopReason: 'end_turn' | 'tool_use' | 'max_tokens' | 'pause_turn' | 'refusal';
+  /** The full assistant turn, in order. Set when it carries thinking that must be replayed with tool results. */
+  contentBlocks?: ContentBlock[];
   usage: { inputTokens: number; outputTokens: number };
 }
 
@@ -78,6 +102,8 @@ export interface LLMProviderConfig {
   apiKey: string;
   model: string;
   maxTokens?: number;
+  /** How much the model thinks. Only sent to models that support it. */
+  effort?: EffortLevel;
   /** Request timeout in milliseconds. Defaults to 120 000 ms (2 minutes). */
   timeoutMs?: number;
 }
@@ -87,6 +113,12 @@ export interface LLMProviderConfig {
 // ============================================================================
 
 export const STATE_PAGE_PATH = 'Wiki/State/Current-Session';
+
+/**
+ * Optional page of facts everyone in the setting knows (current year, distances,
+ * directions, recent history). Given to the GM and every NPC agent in full.
+ */
+export const COMMON_KNOWLEDGE_PAGE_PATH = 'Wiki/World/Common-Knowledge';
 
 export interface CampaignConfig {
   githubRepo?: string;
@@ -273,6 +305,11 @@ export interface NpcContext {
   gmTruth: string;
   combatStats?: string;
   knowledge: string;
+  /** Full body of the NPC's own wiki page. Most vaults keep role, knowledge etc. here. */
+  pageContent?: string;
+  /** Body of the campaign's Common Knowledge page, if it has one. */
+  commonKnowledge?: string;
+  worldCanon?: 'strict' | 'open';
   memories: string[];
   wikiPath?: string;
   allowedWikiPaths: string[];

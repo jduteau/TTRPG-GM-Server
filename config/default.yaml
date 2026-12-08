@@ -5,15 +5,22 @@ server:
 llm:
   provider: "anthropic"
   apiKeyEnvVar: "ANTHROPIC_API_KEY"
-  model: "claude-opus-4-5"
-  maxTokens: 4096
+  model: "claude-opus-5-5"
+  # Reply limits are set per agent in src/agents (they must leave room for thinking).
+  maxTokens: 16000
+  # How much the model thinks: low | medium | high
+  effort: "medium"
   timeoutMs: 120000
   agents:
     rules:
-      maxTokens: 2048
-      model: "claude-haiku-4-5-20251001"
+      maxTokens: 8000
+      model: "claude-haiku-5-5"
+      effort: "low"
+    # NPC dialogue and NPC memories
     world:
-      maxTokens: 2048
+      maxTokens: 8000
+      model: "claude-sonnet-5-5"
+      effort: "low"
 
 session:
   maxToolCallsPerTurn: 10

@@ -33,7 +33,7 @@ export class NpcAgent extends BaseAgent {
   constructor(provider: LLMProvider, context: NpcContext) {
     const systemPrompt = NpcAgent.buildSystemPrompt(context);
     super(provider, systemPrompt, getNpcTools(), {
-      maxTokens: 1024,
+      maxTokens: 8000,
     });
     this.npcId = context.npcId;
     this.npcName = context.name;
@@ -143,17 +143,33 @@ export class NpcAgent extends BaseAgent {
       ? ctx.memories.join('\n\n')
       : '(No prior history with this party.)';
 
+    // Frontmatter fields are optional; empty ones are left out rather than shown blank.
+    const profile = (
+      [
+        ['Who You Are', ctx.description],
+        ['Your Role', ctx.role],
+        ['Your True Allegiance and Motives', [ctx.trueAllegiance, ctx.gmTruth].filter(Boolean).join('\n')],
+        ['Your Personality', ctx.personality],
+        ['Your Relationship with the Party', ctx.partyRelationship],
+        ['Combat Stats', ctx.combatStats],
+        ['What You Know', ctx.knowledge],
+        ['Your Wiki Page', ctx.pageContent],
+        ['Common Knowledge', ctx.commonKnowledge],
+      ] as Array<[string, string | undefined]>
+    )
+      .filter(([, text]) => text)
+      .map(([heading, text]) => `## ${heading}\n${text}`)
+      .join('\n\n');
+
+    const canonFile = ctx.worldCanon === 'strict' ? 'npc-canon-strict.txt' : 'npc-canon-open.txt';
+    const canon = fs.readFileSync(path.join(__dirname, '..', 'prompts', canonFile), 'utf-8').trim();
+
+    // Replacer functions keep "$" sequences in wiki text from being interpreted.
     template = template
-      .replace('{npcName}', ctx.name)
-      .replace('{npcDescription}', ctx.description || '(No description available.)')
-      .replace('{npcRole}', ctx.role || '')
-      .replace('{npcTrueAllegiance}', ctx.trueAllegiance || '')
-      .replace('{npcGmTruth}', ctx.gmTruth || '')
-      .replace('{npcPersonality}', ctx.personality || '')
-      .replace('{npcPartyRelationship}', ctx.partyRelationship || '')
-      .replace('{npcCombatStats}', ctx.combatStats ?? '(Not applicable.)')
-      .replace('{npcKnowledge}', ctx.knowledge || '')
-      .replace('{npcMemories}', memories);
+      .replace('{npcName}', () => ctx.name)
+      .replace('{npcCanon}', () => canon)
+      .replace('{npcMemories}', () => memories)
+      .replace('{npcProfile}', () => profile || '(No description available.)');
 
     return template;
   }

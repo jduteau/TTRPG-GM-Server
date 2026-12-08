@@ -9,6 +9,7 @@ import { parse } from 'yaml';
 export interface AgentOverrideConfig {
   maxTokens?: number;
   model?: string;
+  effort?: 'low' | 'medium' | 'high';
 }
 
 export interface AppConfig {
@@ -20,6 +21,7 @@ export interface AppConfig {
     apiKeyEnvVar: string;
     model: string;
     maxTokens: number;
+    effort?: 'low' | 'medium' | 'high';
     agents: {
       rules: AgentOverrideConfig;
       world: AgentOverrideConfig;

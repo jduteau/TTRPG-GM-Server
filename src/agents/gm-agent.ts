@@ -11,6 +11,8 @@ export interface GmAgentOptions {
   rulesSummary: string;
   /** Check procedures for the game system (data/rules/{system}/_procedures.txt). */
   procedures?: string;
+  /** Full adventure module text (data/modules/{campaignId}/). */
+  moduleText?: string;
   worldContext: string;
   campaignInstructions?: string;
   /** 'strict' for module play (wiki is canon), 'open' for improvised play. Defaults to 'open'. */
@@ -34,12 +36,14 @@ export interface GmAgentOptions {
  * Spec §5.1.
  */
 export class GmAgent extends BaseAgent {
+  protected override readonly longCache = true;
+
   readonly maxToolCallsPerTurn: number;
 
   constructor(provider: LLMProvider, options: GmAgentOptions) {
     const systemPrompt = GmAgent.buildSystemPrompt(options);
     super(provider, systemPrompt, getGmTools(), {
-      maxTokens: options.maxTokens ?? 4096,
+      maxTokens: options.maxTokens ?? 16000,
     });
     this.maxToolCallsPerTurn = options.maxToolCallsPerTurn ?? 10;
   }
@@ -60,6 +64,20 @@ export class GmAgent extends BaseAgent {
 
   // ── Private helpers ──────────────────────────────────────────────────────
 
+  private static moduleSection(moduleText?: string): string {
+    if (!moduleText) return '';
+    return [
+      '## Adventure Modules',
+      'The published text of the modules in this campaign. It is GM-only: never reveal',
+      'what the party has not discovered. Run areas, inhabitants and treasure from it,',
+      'including details the wiki leaves out. Where the wiki differs from it (what has',
+      'happened in play, placement in this world, or game statistics), the wiki wins.',
+      'The text may contain scanning errors; check an odd-looking number against the wiki.',
+      '',
+      moduleText,
+    ].join('\n');
+  }
+
   private static buildSystemPrompt(options: GmAgentOptions): string {
     const templatePath = path.join(__dirname, '..', 'prompts', 'gm-base.txt');
     let template = fs.readFileSync(templatePath, 'utf-8');
@@ -70,9 +88,10 @@ export class GmAgent extends BaseAgent {
     template = template
       .replace('{world_canon}', () => worldCanon)
       .replace('{game_system}', options.gameSystem)
-      .replace('{rules_summary}', options.rulesSummary)
+      .replace('{rules_summary}', () => options.rulesSummary)
       .replace('{procedures}', () => options.procedures ?? '')
-      .replace('{world_context}', options.worldContext)
+      .replace('{module_text}', () => GmAgent.moduleSection(options.moduleText))
+      .replace('{world_context}', () => options.worldContext)
       .replace('{campaign_instructions}', options.campaignInstructions ?? '')
       .replace('{session_instructions}', options.sessionInstructions ?? '');
 

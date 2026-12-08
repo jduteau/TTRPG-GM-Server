@@ -330,6 +330,17 @@ export class WikiIndex {
     return this.pageMap.get(title.toLowerCase().trim()) ?? null;
   }
 
+  /**
+   * Returns a page by vault-relative path (with or without ".md"), or null.
+   */
+  getPageByPath(pagePath: string): IndexedPage | null {
+    const wanted = pagePath.toLowerCase().replace(/\.md$/, '');
+    for (const page of this.pageMap.values()) {
+      if (page.path.toLowerCase().replace(/\.md$/, '') === wanted) return page;
+    }
+    return null;
+  }
+
   // ── Private helpers ──────────────────────────────────────────────────────
 
   private walkVault(dir: string): string[] {
