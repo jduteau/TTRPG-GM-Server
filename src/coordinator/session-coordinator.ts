@@ -1141,6 +1141,7 @@ Be factual and terse. Do not speculate or add flavour. State each fact once, and
       status: 'active',
       writeupJson: null,
       recapMarkdown: null,
+      instructions: instructions ?? null,
     };
     this.sessionRepo.create(session);
 
@@ -1328,6 +1329,7 @@ Be factual and terse. Do not speculate or add flavour. State each fact once, and
       worldContext,
       campaignInstructions: campaign.configJson.campaignInstructions,
       worldCanon: campaign.configJson.worldCanon,
+      sessionInstructions: session.instructions ?? undefined,
       maxToolCallsPerTurn: this.config.session.maxToolCallsPerTurn,
     });
     gmAgent.restoreFromHistory(state.gmHistory);

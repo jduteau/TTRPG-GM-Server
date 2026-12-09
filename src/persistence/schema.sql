@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   status         TEXT NOT NULL DEFAULT 'active',  -- 'active' | 'completed' | 'abandoned'
   writeup_json   TEXT,
   recap_markdown TEXT,
+  instructions   TEXT,           -- session instructions, reapplied on resume
   UNIQUE(campaign_id, session_number)
 );
 

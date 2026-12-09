@@ -382,6 +382,8 @@ export interface Session {
   status: 'active' | 'completed' | 'abandoned';
   writeupJson: string | null;
   recapMarkdown: string | null;
+  /** Session instructions given at start; reapplied on resume. */
+  instructions?: string | null;
 }
 
 // ============================================================================

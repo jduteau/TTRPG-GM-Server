@@ -29,6 +29,7 @@ interface SessionRow {
   status: 'active' | 'completed' | 'abandoned';
   writeup_json: string | null;
   recap_markdown: string | null;
+  instructions: string | null;
 }
 
 interface SessionStateRow {
@@ -53,6 +54,7 @@ function rowToSession(row: SessionRow): Session {
     status: row.status,
     writeupJson: row.writeup_json,
     recapMarkdown: row.recap_markdown,
+    instructions: row.instructions,
   };
 }
 
@@ -88,8 +90,8 @@ export class SqliteSessionRepository implements SessionRepository {
     this.db
       .prepare(
         `INSERT INTO sessions
-           (id, campaign_id, session_number, started_at, ended_at, status, writeup_json, recap_markdown)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+           (id, campaign_id, session_number, started_at, ended_at, status, writeup_json, recap_markdown, instructions)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         session.id,
@@ -100,6 +102,7 @@ export class SqliteSessionRepository implements SessionRepository {
         session.status,
         session.writeupJson,
         session.recapMarkdown,
+        session.instructions ?? null,
       );
   }
 

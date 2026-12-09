@@ -67,6 +67,15 @@ export function closeAll(): void {
 function runSchema(db: Database.Database): void {
   const schema = fs.readFileSync(SCHEMA_PATH, 'utf-8');
   db.exec(schema);
+  migrate(db);
+}
+
+/** Adds columns that CREATE TABLE IF NOT EXISTS cannot add to an existing database. */
+export function migrate(db: Database.Database): void {
+  const columns = db.pragma('table_info(sessions)') as Array<{ name: string }>;
+  if (!columns.some((c) => c.name === 'instructions')) {
+    db.exec('ALTER TABLE sessions ADD COLUMN instructions TEXT');
+  }
 }
 
 // CLI entry point: `ts-node src/persistence/database.ts --reset-db <campaignId>`

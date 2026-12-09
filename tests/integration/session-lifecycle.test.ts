@@ -125,6 +125,19 @@ describe('Session Lifecycle', () => {
     expect(resumed.output).toEqual(expect.arrayContaining([{ type: 'text', content: 'The market buzz is still intense from earlier.' }]));
   });
 
+  it('resumeSession keeps the session instructions in the GM system prompt', async () => {
+    const env = buildTestEnv([...START_RESPONSES, ...RESUME_RESPONSES]);
+    env.campaignRepo.create(makeCampaign('c1'));
+
+    const { sessionId } = await env.coordinator.startSession('c1', 'Speak like a pirate.');
+    const complete = env.provider.complete as jest.Mock;
+    complete.mockClear();
+    await env.coordinator.resumeSession(sessionId);
+
+    const requests = JSON.stringify(complete.mock.calls);
+    expect(requests).toContain('Speak like a pirate.');
+  });
+
   // ── endSession ──────────────────────────────────────────────────────────────
 
   it('session status is set to completed after endSession', async () => {
