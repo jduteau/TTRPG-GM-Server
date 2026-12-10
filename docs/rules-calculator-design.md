@@ -490,6 +490,22 @@ Crossbow 1 → Lance (AC 5): needs 15. d20 12 = 12. miss.
 Every die goes into `dice_rolls` as now, with the breakdown as the reason. The recap
 dice table then shows each attack and why it hit or missed.
 
+## Ascending AC (later option)
+
+OSRIC allows ascending AC as an alternative. It is two separate settings, both in
+campaign config:
+
+- `acDisplay: descending | ascending`: only how AC is written ("AC 3" or "AC [17]",
+  ascending = 20 − descending). Sheets and module stats stay descending; the code
+  converts when it shows them.
+- `toHit: tables | formula`: how a hit is decided. The formula is d20 + base to-hit
+  bonus + modifiers ≥ ascending AC, and by the Player Guide a natural 20 then gets +5,
+  standing in for the tables' run of 20s. The formula and the tables differ slightly at
+  the edges, so this changes odds, not just notation.
+
+The engine works internally in one form either way. The GM prompt and core rules
+would need the matching wording, since the GM still narrates AC to the player.
+
 ## Segments and weapon speed factors
 
 The GM decides who acts in which segment, from initiative and casting times. The code

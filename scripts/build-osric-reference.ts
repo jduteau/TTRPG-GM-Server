@@ -139,7 +139,43 @@ export function parseSpells(text: string): { entries: ReferenceEntry[]; warnings
     }
   }
   finish();
+  moveLeadingTables(entries, warnings);
   return { entries, warnings };
+}
+
+const TABLE_LINE_RE = /^\s*[+|]/;
+
+/**
+ * Tables the extraction placed inside the wrong spell, checked by hand against the
+ * Player Guide. Each moves the first table found in `from` to the end of `to`.
+ * Not yet resolved (a table that looks like another spell's, owner unknown): Create Water,
+ * Cure Serious Wounds and Air Breathing (druid); Emotion (illusionist); Phantasmal Force,
+ * Plant Growth, Hound, Murkenvain's Sword and Power Word Kill (magic-user; Monster
+ * Summoning tables).
+ */
+const TABLE_MOVES: Array<{ category: string; from: string; to: string }> = [
+  { category: 'magic-user', from: 'Spider Climb', to: 'Sleep' },
+  { category: 'magic-user', from: 'Dig', to: 'Confusion' },
+  { category: 'druid', from: 'Dismiss Fire Elemental', to: 'Conjure Fire Elemental' },
+];
+
+function moveLeadingTables(entries: ReferenceEntry[], warnings: string[]): void {
+  for (const move of TABLE_MOVES) {
+    const find = (name: string) => entries.find((e) => e.category === move.category && e.name === name);
+    const from = find(move.from);
+    const to = find(move.to);
+    const lines = from?.text.split('\n') ?? [];
+    const start = lines.findIndex((l) => TABLE_LINE_RE.test(l));
+    if (!from || !to || start < 0) {
+      warnings.push(`table move ${move.from} -> ${move.to} did not apply; check the extraction`);
+      continue;
+    }
+    let end = start;
+    while (end < lines.length && TABLE_LINE_RE.test(lines[end]!)) end++;
+    const table = lines.splice(start, end - start);
+    from.text = lines.join('\n');
+    to.text = `${to.text}\n\n${table.join('\n')}`;
+  }
 }
 
 // ── Monsters ────────────────────────────────────────────────────────────────
