@@ -29,17 +29,18 @@ export class DiceRollerError extends Error {
   }
 }
 
+/** Returns a number from 1 to `sides`. Tests inject a fixed sequence; play uses crypto. */
+export type DieRoller = (sides: number) => number;
+
 /**
  * Rolls a single die with the given number of sides using crypto.randomInt.
  */
-function rollOneDie(sides: number): number {
-  return randomInt(1, sides + 1);
-}
+export const secureDie: DieRoller = (sides) => randomInt(1, sides + 1);
 
 /**
  * Parses a dice expression string and returns the individual rolls, modifier, and total.
  */
-export function roll(expression: string): RollDiceOutput {
+export function roll(expression: string, rollOneDie: DieRoller = secureDie): RollDiceOutput {
   const trimmed = expression.trim().replace(/\s+/g, '');
   const match = DICE_REGEX.exec(trimmed);
 

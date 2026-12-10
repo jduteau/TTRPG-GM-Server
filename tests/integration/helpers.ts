@@ -187,6 +187,7 @@ export interface TestEnv {
 export function buildTestEnv(
   responses: LLMResponse[],
   sessionCfg?: Partial<AppConfig['session']>,
+  extraDeps?: Partial<SessionCoordinatorDeps>,
 ): TestEnv {
   const db = createTestDb();
   const campaignRepo = new SqliteCampaignRepository(db);
@@ -210,6 +211,7 @@ export function buildTestEnv(
     npcMemoryRepo,
     getDb: () => db,
     providerFactory: () => provider,
+    ...extraDeps,
   };
 
   const coordinator = new SessionCoordinator(deps);

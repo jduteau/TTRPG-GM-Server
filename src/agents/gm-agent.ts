@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { LLMMessage, LLMProvider } from '../types';
 import { BaseAgent } from './base-agent';
-import { getGmTools, GmToolOptions } from '../tools/tool-registry';
+import { getGmTools } from '../tools/tool-registry';
 import { LLMTool } from '../types';
 
 const GM_ONLY_LEAK_REGEX = /\[GM ONLY:[^\]]*\]/g;
@@ -21,8 +21,10 @@ export interface GmAgentOptions {
   sessionInstructions?: string;
   maxToolCallsPerTurn?: number;
   maxTokens?: number;
-  /** Which rules lookups exist for this game system (spell and monster indexes). */
-  referenceTools?: GmToolOptions;
+  /** Tools from the campaign's rules module: update_party_state, lookups, system tools. */
+  rulesTools?: LLMTool[];
+  /** The rules module's notes on using its tools, appended to the prompt. */
+  rulesToolNotes?: string;
 }
 
 /**
@@ -45,7 +47,7 @@ export class GmAgent extends BaseAgent {
 
   constructor(provider: LLMProvider, options: GmAgentOptions) {
     const systemPrompt = GmAgent.buildSystemPrompt(options);
-    super(provider, systemPrompt, getGmTools(options.referenceTools), {
+    super(provider, systemPrompt, [...getGmTools(), ...(options.rulesTools ?? [])], {
       maxTokens: options.maxTokens ?? 16000,
     });
     this.maxToolCallsPerTurn = options.maxToolCallsPerTurn ?? 10;
@@ -103,6 +105,7 @@ export class GmAgent extends BaseAgent {
       .replace('{campaign_instructions}', options.campaignInstructions ?? '')
       .replace('{session_instructions}', options.sessionInstructions ?? '');
 
+    if (options.rulesToolNotes?.trim()) template = `${template.trimEnd()}\n\n${options.rulesToolNotes.trim()}\n`;
     return template;
   }
 

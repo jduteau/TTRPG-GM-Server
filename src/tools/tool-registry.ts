@@ -187,77 +187,6 @@ const updateSceneContextTool: LLMTool = {
   },
 };
 
-const updatePartyStateTool: LLMTool = {
-  name: 'update_party_state',
-  description: [
-    'Bookkeeping: record the current state of characters whose numbers you must not lose —',
-    'every PC and retainer, plus any foe you are tracking (for example a wounded chief).',
-    'The tracked state is shown to you at the top of every player turn, so it survives history',
-    'summaries. Update it whenever HP, spells, charges, ammunition or conditions change: after',
-    'damage or healing, after a spell is cast, when someone falls or is bound. Each entry',
-    "replaces only the fields you send for that character; omitted fields keep their values.",
-  ].join(' '),
-  inputSchema: {
-    type: 'object',
-    properties: {
-      characters: {
-        type: 'array',
-        items: {
-          type: 'object',
-          properties: {
-            name: { type: 'string', description: 'Character name, as on their sheet' },
-            hp: { type: 'string', description: "Current/maximum, e.g. '-1/4'" },
-            resources: {
-              type: 'string',
-              description:
-                "Spells still memorised and other limited resources, e.g. 'Bless, Cure Light Wounds; holy water x1'. List only what is left.",
-            },
-            conditions: {
-              type: 'string',
-              description: "e.g. 'unconscious, bleeding 1/round' or 'none'",
-            },
-            notes: { type: 'string', description: 'Position or anything else to remember' },
-            remove: { type: 'boolean', description: 'Stop tracking this character (e.g. a dead foe)' },
-          },
-          required: ['name'],
-        },
-      },
-    },
-    required: ['characters'],
-  },
-};
-
-const lookupSpellTool: LLMTool = {
-  name: 'lookup_spell',
-  description:
-    "Look up a spell's full description from the game system's books: range, duration, area of effect, casting time, saving throw and effect. Use it for every spell anyone casts — PC, NPC or monster — instead of query_rules or memory. Spells with the same name can differ by class, so give casterClass when you know it.",
-  inputSchema: {
-    type: 'object',
-    properties: {
-      name: { type: 'string', description: "Spell name, e.g. 'Sleep'" },
-      casterClass: {
-        type: 'string',
-        enum: ['cleric', 'druid', 'illusionist', 'magic-user'],
-        description: 'Class casting the spell',
-      },
-    },
-    required: ['name'],
-  },
-};
-
-const lookupMonsterTool: LLMTool = {
-  name: 'lookup_monster',
-  description:
-    "Look up a monster's standard entry from the game system's books: stats, special abilities, immunities, morale and treasure. A module or wiki stat block for a particular creature or lair (fixed hit points, numbers, treasure) overrides this standard entry.",
-  inputSchema: {
-    type: 'object',
-    properties: {
-      name: { type: 'string', description: "Monster name, e.g. 'Goblin'" },
-    },
-    required: ['name'],
-  },
-};
-
 // ── NPC Tools ─────────────────────────────────────────────────────────────────
 
 /**
@@ -272,50 +201,15 @@ const npcQueryWikiTool: LLMTool = {
 
 // ── Exports ───────────────────────────────────────────────────────────────────
 
-export interface GmToolOptions {
-  /** A spell index exists for this game system (data/rules/{system}/spells.json). */
-  spells?: boolean;
-  /** A monster index exists for this game system (data/rules/{system}/monsters.json). */
-  monsters?: boolean;
-}
-
-/** Tools available to the GM Agent */
-export function getGmTools(options: GmToolOptions = {}): LLMTool[] {
-  return [
-    rollDiceTool,
-    queryWikiTool,
-    queryRulesTool,
-    ...(options.spells ? [lookupSpellTool] : []),
-    ...(options.monsters ? [lookupMonsterTool] : []),
-    spawnNpcTool,
-    queryNpcTool,
-    updateSceneContextTool,
-    updatePartyStateTool,
-  ];
-}
-
-/** Bookkeeping tools the GM may still call after the per-turn tool limit is reached. */
-export const BOOKKEEPING_TOOLS = new Set(['update_scene_context', 'update_party_state']);
-
 /**
- * Tools that do not count toward maxToolCallsPerTurn: they are cheap, local, and a
- * single combat round legitimately needs many of them.
+ * The GM's built-in tools. update_party_state, rules lookups and system tools such as
+ * resolve_attack come from the campaign's rules module (src/rules).
  */
-export const UNCOUNTED_TOOLS = new Set([
-  'roll_dice',
-  'lookup_spell',
-  'lookup_monster',
-  ...BOOKKEEPING_TOOLS,
-]);
-
-/** Returns only the bookkeeping tools from a tool list. */
-export function bookkeepingOnly(tools: LLMTool[]): LLMTool[] {
-  return tools.filter((t) => BOOKKEEPING_TOOLS.has(t.name));
+export function getGmTools(): LLMTool[] {
+  return [rollDiceTool, queryWikiTool, queryRulesTool, spawnNpcTool, queryNpcTool, updateSceneContextTool];
 }
 
 /** Tools available to NPC Agents (restricted query_wiki, no GM-only tools) */
 export function getNpcTools(): LLMTool[] {
   return [npcQueryWikiTool, rollDiceTool];
 }
-
-

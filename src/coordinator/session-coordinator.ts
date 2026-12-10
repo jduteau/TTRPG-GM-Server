@@ -37,10 +37,6 @@ import {
   TurnRecord,
   TurnSegment,
   UpdateSceneContextInput,
-  UpdatePartyStateInput,
-  LookupSpellInput,
-  LookupMonsterInput,
-  TrackedCharacter,
   WikiIndexStats,
   WikiQueryInput,
   WikiQueryOutput,
@@ -52,9 +48,12 @@ import { GmAgent } from '../agents/gm-agent';
 import { NpcAgent } from '../agents/npc-agent';
 import { RulesAgent } from '../agents/rules-agent';
 import { WikiIndex } from '../wiki/wiki-index';
-import { roll } from '../tools/dice-roller';
+import { DieRoller, roll, secureDie } from '../tools/dice-roller';
 import { ReferenceIndex } from '../tools/reference-index';
-import { UNCOUNTED_TOOLS, bookkeepingOnly } from '../tools/tool-registry';
+import type { DiceService, RulesContext, RulesModule, RulesTool } from '../rules/module';
+import { StateStore } from '../rules/state-store';
+import { moduleTools } from '../rules/generic-tools';
+import { rulesModuleFor } from '../rules/registry';
 import { insertDiceRoll } from '../persistence/dice-roll.helper';
 import { CampaignRepository } from '../persistence/repositories/campaign.repo';
 import { SessionRepository } from '../persistence/repositories/session.repo';
@@ -75,17 +74,21 @@ interface SessionRuntime {
   sceneContext: string;
   turnCount: number;
   pcStateJson: Record<string, PcSnapshot>;
-  /** GM-tracked HP, spells and conditions, keyed by lower-case name. */
-  partyState: Record<string, TrackedCharacter>;
-  /** Spell and monster lookups for the game system, when indexes exist. */
-  references: RulesReferences;
+  /** The rules module, its tools, reference indexes and the tracker. */
+  rules: RulesRuntime;
   pendingOperatorItems: PendingOperatorItem[];
 }
 
-interface RulesReferences {
-  spells: ReferenceIndex | null;
-  monsters: ReferenceIndex | null;
+interface RulesRuntime {
+  module: RulesModule;
+  tools: Map<string, RulesTool>;
+  /** Loaded reference indexes, keyed by lookup tool name. */
+  references: Record<string, ReferenceIndex>;
+  state: StateStore;
 }
+
+/** Built-in GM tools that don't count toward maxToolCallsPerTurn. */
+const UNCOUNTED_CORE_TOOLS = new Set(['roll_dice', 'update_scene_context']);
 
 // ── Dependency injection interface ───────────────────────────────────────────
 
@@ -105,6 +108,8 @@ export interface SessionCoordinatorDeps {
     maxTokens?: number;
     model?: string;
   }) => LLMProvider;
+  /** Source of die results. Tests inject fixed sequences; play uses crypto. */
+  dieRoller?: DieRoller;
 }
 
 /**
@@ -138,6 +143,7 @@ export class SessionCoordinator {
   private readonly npcRepo: NpcRepository;
   private readonly npcMemoryRepo: NpcMemoryRepository;
   private readonly getDb: (campaignId: string) => Database.Database;
+  private readonly dieRoller: DieRoller;
   private readonly providerFactory?: (overrides?: {
     maxTokens?: number;
     model?: string;
@@ -153,6 +159,7 @@ export class SessionCoordinator {
     this.npcRepo = deps.npcRepo;
     this.npcMemoryRepo = deps.npcMemoryRepo;
     this.getDb = deps.getDb;
+    this.dieRoller = deps.dieRoller ?? secureDie;
     this.providerFactory = deps.providerFactory;
   }
 
@@ -239,11 +246,47 @@ export class SessionCoordinator {
     return index;
   }
 
-  /** Spell and monster indexes (data/rules/{system}/spells.json, monsters.json), if present. */
-  private loadReferences(rulesDir: string): RulesReferences {
+  /**
+   * The rules module for a rules directory, with its reference indexes, tools and a
+   * tracker restored from saved state (or empty).
+   */
+  private loadRules(rulesDir: string, saved?: unknown): RulesRuntime {
+    const module = rulesModuleFor(rulesDir);
+    const references: Record<string, ReferenceIndex> = {};
+    for (const ref of module.references) {
+      const index = this.loadReference(path.join(rulesDir, ref.file));
+      if (index) references[ref.tool.name] = index;
+    }
+    const tools = new Map<string, RulesTool>();
+    for (const tool of moduleTools(module, new Set(Object.keys(references)))) {
+      tools.set(tool.definition.name, tool);
+    }
+    const hook = module.onChange ? module.onChange.bind(module) : undefined;
+    const state = StateStore.fromJSON(saved, module.tracker, hook);
+    if (module.id !== 'default') logger.info(`[Coordinator] rules module: ${module.id}`);
+    return { module, tools, references, state };
+  }
+
+  private rulesContext(
+    runtime: SessionRuntime,
+    sessionId: string,
+    rollCollector?: RollSummary[],
+    turnId?: string,
+  ): RulesContext {
+    const dice: DiceService = {
+      roll: (expression, reason, options) => {
+        const result = roll(expression, this.dieRoller);
+        this.recordRoll(result, { expression, reason, secret: options?.secret }, sessionId, 'gm', runtime.campaignId, rollCollector, turnId);
+        return result;
+      },
+    };
+    const campaign = this.campaignRepo.getById(runtime.campaignId);
     return {
-      spells: this.loadReference(path.join(rulesDir, 'spells.json')),
-      monsters: this.loadReference(path.join(rulesDir, 'monsters.json')),
+      module: runtime.rules.module,
+      state: runtime.rules.state,
+      dice,
+      references: runtime.rules.references,
+      campaign: campaign?.configJson ?? ({} as CampaignConfig),
     };
   }
 
@@ -395,7 +438,7 @@ export class SessionCoordinator {
   ): Promise<RollDiceOutput> {
     let result: RollDiceOutput;
     try {
-      result = roll(input.expression);
+      result = roll(input.expression, this.dieRoller);
     } catch {
       console.warn(
         `[SessionCoordinator] roll() failed for "${input.expression}", using Math.random fallback`,
@@ -403,7 +446,20 @@ export class SessionCoordinator {
       const fallback = Math.floor(Math.random() * 20) + 1;
       result = { expression: input.expression, rolls: [fallback], modifier: 0, total: fallback, reason: input.reason };
     }
+    this.recordRoll(result, input, sessionId, agentId, campaignId, rollCollector, turnId);
+    return result;
+  }
 
+  /** Saves a roll to dice_rolls and, unless secret, adds it to the turn's visible rolls. */
+  private recordRoll(
+    result: Pick<RollDiceOutput, 'expression' | 'rolls' | 'modifier' | 'total'>,
+    input: RollDiceInput,
+    sessionId: string,
+    agentId: string,
+    campaignId: string,
+    rollCollector?: RollSummary[],
+    turnId?: string,
+  ): void {
     const record: DiceRollRecord = {
       id: crypto.randomUUID(),
       sessionId,
@@ -427,8 +483,6 @@ export class SessionCoordinator {
     if (rollCollector && !(input.secret ?? false)) {
       rollCollector.push({ expression: result.expression, rolls: result.rolls, modifier: result.modifier, total: result.total, reason: input.reason });
     }
-
-    return result;
   }
 
   private handleQueryWiki(
@@ -754,59 +808,21 @@ export class SessionCoordinator {
     return { acknowledged: true };
   }
 
-  private handleUpdatePartyState(input: UpdatePartyStateInput, runtime: SessionRuntime): unknown {
-    const characters = Array.isArray(input.characters) ? input.characters : [];
-    for (const c of characters) {
-      if (!c || typeof c.name !== 'string' || !c.name.trim()) continue;
-      const key = c.name.trim().toLowerCase();
-      if (c.remove) {
-        delete runtime.partyState[key];
-        continue;
-      }
-      const prev = runtime.partyState[key] ?? { name: c.name.trim() };
-      const next: TrackedCharacter = { ...prev, name: c.name.trim() };
-      for (const field of ['hp', 'resources', 'conditions', 'notes'] as const) {
-        if (typeof c[field] === 'string') next[field] = c[field];
-      }
-      runtime.partyState[key] = next;
-    }
-    return { acknowledged: true, tracked: Object.keys(runtime.partyState).length };
-  }
-
-  private handleLookup(
-    index: ReferenceIndex | null,
-    name: string,
-    category?: string,
-  ): unknown {
-    if (!index) return { error: 'No reference index is installed for this game system.' };
-    return index.lookup(String(name ?? ''), category);
-  }
-
   /** Plain-text block of tracked state, shown to the GM at the top of each player turn. */
-  static formatTrackedState(runtime: Pick<SessionRuntime, 'partyState' | 'sceneContext'>): string {
-    const chars = Object.values(runtime.partyState);
-    if (chars.length === 0 && !runtime.sceneContext.trim()) return '';
-    const lines = ['[Tracked state — your own notes. Keep them current with update_party_state and update_scene_context.]'];
-    if (chars.length > 0) {
-      lines.push('Characters:');
-      for (const c of chars) {
-        const parts = [
-          c.hp ? `HP ${c.hp}` : '',
-          c.resources ? `left: ${c.resources}` : '',
-          c.conditions ? `conditions: ${c.conditions}` : '',
-          c.notes ?? '',
-        ].filter(Boolean);
-        lines.push(`- ${c.name}: ${parts.join(' | ') || '(no details)'}`);
-      }
+  static formatTrackedState(state: StateStore, sceneContext: string): string {
+    if (state.size === 0 && !sceneContext.trim()) return '';
+    const lines = ['[Tracked state — keep it current with update_party_state and update_scene_context.]'];
+    if (state.size > 0) {
+      lines.push('Tracked:', state.format());
     } else {
-      lines.push('Characters: none recorded yet — record each PC with update_party_state.');
+      lines.push('Tracked: nothing recorded yet — record each PC with update_party_state.');
     }
-    if (runtime.sceneContext.trim()) lines.push(`Scene: ${runtime.sceneContext.trim()}`);
+    if (sceneContext.trim()) lines.push(`Scene: ${sceneContext.trim()}`);
     return lines.join('\n');
   }
 
   private withTrackedState(message: string, runtime: SessionRuntime): string {
-    const block = SessionCoordinator.formatTrackedState(runtime);
+    const block = SessionCoordinator.formatTrackedState(runtime.rules.state, runtime.sceneContext);
     return block ? `${block}\n\n[Player]\n${message}` : message;
   }
 
@@ -869,19 +885,12 @@ export class SessionCoordinator {
           case 'update_scene_context':
             resultObj = this.handleUpdateSceneContext(tc.input as UpdateSceneContextInput, runtime);
             break;
-          case 'update_party_state':
-            resultObj = this.handleUpdatePartyState(tc.input as UpdatePartyStateInput, runtime);
-            break;
-          case 'lookup_spell': {
-            const li = tc.input as LookupSpellInput;
-            resultObj = this.handleLookup(runtime.references.spells, li.name, li.casterClass);
-            break;
+          default: {
+            const tool = runtime.rules.tools.get(tc.name);
+            resultObj = tool
+              ? await tool.run(tc.input, this.rulesContext(runtime, sessionId, rollCollector, turnId))
+              : { error: `Unknown tool: ${tc.name}` };
           }
-          case 'lookup_monster':
-            resultObj = this.handleLookup(runtime.references.monsters, (tc.input as LookupMonsterInput).name);
-            break;
-          default:
-            resultObj = { error: `Unknown tool: ${tc.name}` };
         }
         logger.debug(`[Coordinator] tool result (${tc.name}):`, resultObj);
         return { id: tc.id, result: JSON.stringify(resultObj) };
@@ -892,8 +901,10 @@ export class SessionCoordinator {
     };
 
     // Split into parallel-safe and serial groups, preserving original order within each group.
-    const parallelCalls = toolCalls.filter((tc) => !SessionCoordinator.SERIAL_TOOLS.has(tc.name));
-    const serialCalls = toolCalls.filter((tc) => SessionCoordinator.SERIAL_TOOLS.has(tc.name));
+    const isSerial = (tc: ToolCall) =>
+      SessionCoordinator.SERIAL_TOOLS.has(tc.name) || runtime.rules.tools.get(tc.name)?.parallelSafe === false;
+    const parallelCalls = toolCalls.filter((tc) => !isSerial(tc));
+    const serialCalls = toolCalls.filter(isSerial);
 
     if (serialCalls.length === 0) {
       // Fast path: nothing serial — run everything concurrently.
@@ -961,7 +972,9 @@ export class SessionCoordinator {
       const overrideTools: LLMTool[] | undefined = !atLimit
         ? undefined
         : roundsAtLimit === 0
-          ? bookkeepingOnly(runtime.gmAgent.toolList)
+          ? runtime.gmAgent.toolList.filter(
+              (t) => t.name === 'update_scene_context' || runtime.rules.tools.get(t.name)?.bookkeeping,
+            )
           : [];
 
       let response: import('../types').LLMResponse;
@@ -1073,7 +1086,11 @@ export class SessionCoordinator {
         pendingConsolidations,
         turnId,
       );
-      toolCallCount += toolCalls.filter((tc) => !UNCOUNTED_TOOLS.has(tc.name)).length;
+      toolCallCount += toolCalls.filter((tc) => {
+        if (UNCOUNTED_CORE_TOOLS.has(tc.name)) return false;
+        const tool = runtime.rules.tools.get(tc.name);
+        return tool ? tool.countsTowardLimit : true;
+      }).length;
       totalToolCalls += toolCalls.length;
       if (atLimit) roundsAtLimit++;
 
@@ -1242,7 +1259,7 @@ Do not restate rules, spell, monster or table text, even in short form: the GM l
       sceneContext: runtime.sceneContext,
       turnCount: runtime.turnCount,
       pcStateJson: runtime.pcStateJson,
-      partyState: runtime.partyState,
+      partyState: runtime.rules.state.toJSON(),
       pendingOperatorItems: runtime.pendingOperatorItems,
       updatedAt: new Date().toISOString(),
     };
@@ -1313,10 +1330,12 @@ Do not restate rules, spell, monster or table text, even in short form: the GM l
         this.loadCoreRules(rulesDir) || (await rulesAgent.generateSessionSummary());
 
       // Create GM agent
-      const references = this.loadReferences(rulesDir);
+      const rules = this.loadRules(rulesDir);
+      rules.module.seed?.(briefing.partyMembers, rules.state);
       const gmProvider = this.createProvider();
       const gmAgent = new GmAgent(gmProvider, {
-        referenceTools: { spells: !!references.spells, monsters: !!references.monsters },
+        rulesTools: [...rules.tools.values()].map((t) => t.definition),
+        rulesToolNotes: rules.module.promptNotes,
         gameSystem: campaign.rulesSystem,
         rulesSummary,
         procedures: this.loadProcedures(rulesDir),
@@ -1344,8 +1363,7 @@ Do not restate rules, spell, monster or table text, even in short form: the GM l
         sceneContext: '',
         turnCount: 0,
         pcStateJson,
-        partyState: {},
-        references,
+        rules,
         pendingOperatorItems: [],
       };
       this.runtimes.set(sessionId, runtime);
@@ -1459,10 +1477,11 @@ Do not restate rules, spell, monster or table text, even in short form: the GM l
       this.loadCoreRules(rulesDir) || (await rulesAgent.generateSessionSummary());
 
     // Recreate GM agent with restored history
-    const references = this.loadReferences(rulesDir);
+    const rules = this.loadRules(rulesDir, state.partyState);
     const gmProvider = this.createProvider();
     const gmAgent = new GmAgent(gmProvider, {
-      referenceTools: { spells: !!references.spells, monsters: !!references.monsters },
+      rulesTools: [...rules.tools.values()].map((t) => t.definition),
+      rulesToolNotes: rules.module.promptNotes,
       gameSystem: campaign.rulesSystem,
       rulesSummary,
       procedures: this.loadProcedures(rulesDir),
@@ -1509,8 +1528,7 @@ Do not restate rules, spell, monster or table text, even in short form: the GM l
       sceneContext: state.sceneContext,
       turnCount: state.turnCount,
       pcStateJson: state.pcStateJson,
-      partyState: state.partyState ?? {},
-      references,
+      rules,
       pendingOperatorItems: state.pendingOperatorItems,
     };
     this.runtimes.set(sessionId, runtime);
@@ -1692,9 +1710,9 @@ Do not restate rules, spell, monster or table text, even in short form: the GM l
       xpAwardsField +
       '  "pendingOperatorItems": []\n' +
       '}\n\nRespond with JSON only — no other text.' +
-      (Object.keys(runtime.partyState).length > 0
+      (runtime.rules.state.size > 0
         ? '\n\nUse this tracked state for each character\'s final HP, spells and conditions:\n' +
-          SessionCoordinator.formatTrackedState({ partyState: runtime.partyState, sceneContext: '' })
+          SessionCoordinator.formatTrackedState(runtime.rules.state, '')
         : '');
 
     let writeup: SessionWriteup | null = null;

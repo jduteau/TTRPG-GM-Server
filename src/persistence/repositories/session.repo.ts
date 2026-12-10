@@ -7,7 +7,6 @@ import {
   NpcAgentState,
   PcSnapshot,
   PendingOperatorItem,
-  TrackedCharacter,
 } from '../../types';
 
 export interface SessionRepository {
@@ -72,7 +71,7 @@ function rowToSessionState(row: SessionStateRow): SessionState {
     pendingOperatorItems: JSON.parse(
       row.pending_operator_items_json,
     ) as PendingOperatorItem[],
-    partyState: JSON.parse(row.party_state_json ?? '{}') as Record<string, TrackedCharacter>,
+    partyState: JSON.parse(row.party_state_json ?? '{}') as unknown,
     updatedAt: row.updated_at,
   };
 }

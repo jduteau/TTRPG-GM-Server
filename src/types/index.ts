@@ -291,27 +291,6 @@ export interface UpdateSceneContextOutput {
 }
 
 /** A character whose HP, spells and conditions the GM tracks across turns. */
-export interface TrackedCharacter {
-  name: string;
-  hp?: string;
-  resources?: string;
-  conditions?: string;
-  notes?: string;
-}
-
-export interface UpdatePartyStateInput {
-  characters: Array<TrackedCharacter & { remove?: boolean }>;
-}
-
-export interface LookupSpellInput {
-  name: string;
-  casterClass?: string;
-}
-
-export interface LookupMonsterInput {
-  name: string;
-}
-
 // ============================================================================
 // NPC Types
 // ============================================================================
@@ -392,7 +371,8 @@ export interface SessionState {
   turnCount: number;
   pcStateJson: Record<string, PcSnapshot>;
   /** GM-tracked HP, spells and conditions, keyed by lower-case name. */
-  partyState?: Record<string, TrackedCharacter>;
+  /** The rules tracker's saved state (src/rules/state-store.ts TrackedStateJson). */
+  partyState?: unknown;
   pendingOperatorItems: PendingOperatorItem[];
   updatedAt: string;
 }
