@@ -37,6 +37,10 @@ import {
   TurnRecord,
   TurnSegment,
   UpdateSceneContextInput,
+  UpdatePartyStateInput,
+  LookupSpellInput,
+  LookupMonsterInput,
+  TrackedCharacter,
   WikiIndexStats,
   WikiQueryInput,
   WikiQueryOutput,
@@ -49,6 +53,8 @@ import { NpcAgent } from '../agents/npc-agent';
 import { RulesAgent } from '../agents/rules-agent';
 import { WikiIndex } from '../wiki/wiki-index';
 import { roll } from '../tools/dice-roller';
+import { ReferenceIndex } from '../tools/reference-index';
+import { UNCOUNTED_TOOLS, bookkeepingOnly } from '../tools/tool-registry';
 import { insertDiceRoll } from '../persistence/dice-roll.helper';
 import { CampaignRepository } from '../persistence/repositories/campaign.repo';
 import { SessionRepository } from '../persistence/repositories/session.repo';
@@ -69,7 +75,16 @@ interface SessionRuntime {
   sceneContext: string;
   turnCount: number;
   pcStateJson: Record<string, PcSnapshot>;
+  /** GM-tracked HP, spells and conditions, keyed by lower-case name. */
+  partyState: Record<string, TrackedCharacter>;
+  /** Spell and monster lookups for the game system, when indexes exist. */
+  references: RulesReferences;
   pendingOperatorItems: PendingOperatorItem[];
+}
+
+interface RulesReferences {
+  spells: ReferenceIndex | null;
+  monsters: ReferenceIndex | null;
 }
 
 // ── Dependency injection interface ───────────────────────────────────────────
@@ -128,6 +143,7 @@ export class SessionCoordinator {
     model?: string;
   }) => LLMProvider;
   private readonly runtimes = new Map<string, SessionRuntime>();
+  private readonly endingSessions = new Map<string, Promise<SessionEndResult>>();
 
   constructor(deps: SessionCoordinatorDeps) {
     this.config = deps.config;
@@ -201,6 +217,36 @@ export class SessionCoordinator {
   }
 
   /** Hand-written check procedures for a rules system; empty when the system has none. */
+  private readonly referenceCache = new Map<string, { mtimeMs: number; index: ReferenceIndex | null }>();
+
+  private loadReference(file: string): ReferenceIndex | null {
+    let mtimeMs: number;
+    try {
+      mtimeMs = fs.statSync(file).mtimeMs;
+    } catch {
+      return null;
+    }
+    const cached = this.referenceCache.get(file);
+    if (cached && cached.mtimeMs === mtimeMs) return cached.index;
+    let index: ReferenceIndex | null = null;
+    try {
+      index = ReferenceIndex.load(file);
+      if (index) logger.info(`[Coordinator] loaded ${index.size} ${index.kind} from ${path.basename(file)}`);
+    } catch (err) {
+      logger.error(`[Coordinator] could not load rules reference ${file}:`, err);
+    }
+    this.referenceCache.set(file, { mtimeMs, index });
+    return index;
+  }
+
+  /** Spell and monster indexes (data/rules/{system}/spells.json, monsters.json), if present. */
+  private loadReferences(rulesDir: string): RulesReferences {
+    return {
+      spells: this.loadReference(path.join(rulesDir, 'spells.json')),
+      monsters: this.loadReference(path.join(rulesDir, 'monsters.json')),
+    };
+  }
+
   private loadProcedures(rulesDir: string): string {
     const file = path.join(rulesDir, '_procedures.txt');
     return fs.existsSync(file) ? fs.readFileSync(file, 'utf-8').trim() : '';
@@ -708,6 +754,62 @@ export class SessionCoordinator {
     return { acknowledged: true };
   }
 
+  private handleUpdatePartyState(input: UpdatePartyStateInput, runtime: SessionRuntime): unknown {
+    const characters = Array.isArray(input.characters) ? input.characters : [];
+    for (const c of characters) {
+      if (!c || typeof c.name !== 'string' || !c.name.trim()) continue;
+      const key = c.name.trim().toLowerCase();
+      if (c.remove) {
+        delete runtime.partyState[key];
+        continue;
+      }
+      const prev = runtime.partyState[key] ?? { name: c.name.trim() };
+      const next: TrackedCharacter = { ...prev, name: c.name.trim() };
+      for (const field of ['hp', 'resources', 'conditions', 'notes'] as const) {
+        if (typeof c[field] === 'string') next[field] = c[field];
+      }
+      runtime.partyState[key] = next;
+    }
+    return { acknowledged: true, tracked: Object.keys(runtime.partyState).length };
+  }
+
+  private handleLookup(
+    index: ReferenceIndex | null,
+    name: string,
+    category?: string,
+  ): unknown {
+    if (!index) return { error: 'No reference index is installed for this game system.' };
+    return index.lookup(String(name ?? ''), category);
+  }
+
+  /** Plain-text block of tracked state, shown to the GM at the top of each player turn. */
+  static formatTrackedState(runtime: Pick<SessionRuntime, 'partyState' | 'sceneContext'>): string {
+    const chars = Object.values(runtime.partyState);
+    if (chars.length === 0 && !runtime.sceneContext.trim()) return '';
+    const lines = ['[Tracked state — your own notes. Keep them current with update_party_state and update_scene_context.]'];
+    if (chars.length > 0) {
+      lines.push('Characters:');
+      for (const c of chars) {
+        const parts = [
+          c.hp ? `HP ${c.hp}` : '',
+          c.resources ? `left: ${c.resources}` : '',
+          c.conditions ? `conditions: ${c.conditions}` : '',
+          c.notes ?? '',
+        ].filter(Boolean);
+        lines.push(`- ${c.name}: ${parts.join(' | ') || '(no details)'}`);
+      }
+    } else {
+      lines.push('Characters: none recorded yet — record each PC with update_party_state.');
+    }
+    if (runtime.sceneContext.trim()) lines.push(`Scene: ${runtime.sceneContext.trim()}`);
+    return lines.join('\n');
+  }
+
+  private withTrackedState(message: string, runtime: SessionRuntime): string {
+    const block = SessionCoordinator.formatTrackedState(runtime);
+    return block ? `${block}\n\n[Player]\n${message}` : message;
+  }
+
   // ── Tool Batch Execution ─────────────────────────────────────────────────
 
   // Tools that must run sequentially (spawn before query, each NPC exchange is atomic).
@@ -767,6 +869,17 @@ export class SessionCoordinator {
           case 'update_scene_context':
             resultObj = this.handleUpdateSceneContext(tc.input as UpdateSceneContextInput, runtime);
             break;
+          case 'update_party_state':
+            resultObj = this.handleUpdatePartyState(tc.input as UpdatePartyStateInput, runtime);
+            break;
+          case 'lookup_spell': {
+            const li = tc.input as LookupSpellInput;
+            resultObj = this.handleLookup(runtime.references.spells, li.name, li.casterClass);
+            break;
+          }
+          case 'lookup_monster':
+            resultObj = this.handleLookup(runtime.references.monsters, (tc.input as LookupMonsterInput).name);
+            break;
           default:
             resultObj = { error: `Unknown tool: ${tc.name}` };
         }
@@ -820,7 +933,13 @@ export class SessionCoordinator {
     runtime.gmAgent.appendToHistory({ role: 'user', content: userMessage });
 
     const maxToolCalls = runtime.gmAgent.maxToolCallsPerTurn;
-    let toolCallCount = 0;
+    // Dice rolls, rules lookups and bookkeeping do not count toward maxToolCallsPerTurn;
+    // a full combat round needs dozens of rolls. hardCap still stops a runaway loop.
+    const hardCap = Math.max(maxToolCalls * 8, 40);
+    let toolCallCount = 0; // counted (wiki, rules agent, NPC) calls
+    let totalToolCalls = 0;
+    let limitNotified = false;
+    let roundsAtLimit = 0;
     let continuationPrompts = 0;
     let narrativeNudgeSent = false;
     let narrative = '';
@@ -836,9 +955,14 @@ export class SessionCoordinator {
     const turn = runtime.turnCount;
 
     while (true) {
-      // Disable tools once limit is reached
-      const overrideTools: LLMTool[] | undefined =
-        toolCallCount >= maxToolCalls ? [] : undefined;
+      // Once the limit is reached, allow one more round of bookkeeping only (so HP, spells
+      // and the scene note still get recorded), then no tools at all.
+      const atLimit = toolCallCount >= maxToolCalls || totalToolCalls >= hardCap;
+      const overrideTools: LLMTool[] | undefined = !atLimit
+        ? undefined
+        : roundsAtLimit === 0
+          ? bookkeepingOnly(runtime.gmAgent.toolList)
+          : [];
 
       let response: import('../types').LLMResponse;
       try {
@@ -874,7 +998,7 @@ export class SessionCoordinator {
         runtime.gmAgent.appendToHistory({ role: 'assistant', content: responseText });
         // If the GM made tool calls but the total narrative (accumulated + current) is still
         // empty, nudge it once. Check both already-accumulated narrative AND this response.
-        if (!(narrative + candidate).trim() && toolCallCount > 0 && !narrativeNudgeSent) {
+        if (!(narrative + candidate).trim() && totalToolCalls > 0 && !narrativeNudgeSent) {
           narrativeNudgeSent = true;
           logger.warn('[SessionCoordinator] GM returned empty narrative after tool use — nudging for response');
           runtime.gmAgent.appendToHistory({
@@ -949,7 +1073,9 @@ export class SessionCoordinator {
         pendingConsolidations,
         turnId,
       );
-      toolCallCount += toolCalls.length;
+      toolCallCount += toolCalls.filter((tc) => !UNCOUNTED_TOOLS.has(tc.name)).length;
+      totalToolCalls += toolCalls.length;
+      if (atLimit) roundsAtLimit++;
 
       // Emit any rolls produced during this tool batch
       for (const r of rollCollector.splice(0)) {
@@ -963,11 +1089,14 @@ export class SessionCoordinator {
       }));
       runtime.gmAgent.appendToHistory({ role: 'user', content: resultBlocks });
 
-      // Inject limit message after results if now at/over limit
-      if (toolCallCount >= maxToolCalls) {
+      // Inject limit message after results once the limit is reached
+      if (!limitNotified && (toolCallCount >= maxToolCalls || totalToolCalls >= hardCap)) {
+        limitNotified = true;
         runtime.gmAgent.appendToHistory({
           role: 'user',
-          content: '[System: tool call limit reached — produce your final narrative response now]',
+          content:
+            '[System: tool call limit reached — produce your final narrative response now. ' +
+            'You may still call update_party_state and update_scene_context once, after the narrative.]',
         });
       }
     }
@@ -1051,6 +1180,7 @@ Use exactly this format:
 
 ## CURRENT STATE
 - PC location and immediate situation
+- Each character's current HP, spells and limited resources remaining, and conditions
 - Active quest / objective and its current status
 - Any unresolved threads or pending decisions
 
@@ -1110,6 +1240,7 @@ Be factual and terse. Do not speculate or add flavour. State each fact once, and
       sceneContext: runtime.sceneContext,
       turnCount: runtime.turnCount,
       pcStateJson: runtime.pcStateJson,
+      partyState: runtime.partyState,
       pendingOperatorItems: runtime.pendingOperatorItems,
       updatedAt: new Date().toISOString(),
     };
@@ -1180,8 +1311,10 @@ Be factual and terse. Do not speculate or add flavour. State each fact once, and
         this.loadCoreRules(rulesDir) || (await rulesAgent.generateSessionSummary());
 
       // Create GM agent
+      const references = this.loadReferences(rulesDir);
       const gmProvider = this.createProvider();
       const gmAgent = new GmAgent(gmProvider, {
+        referenceTools: { spells: !!references.spells, monsters: !!references.monsters },
         gameSystem: campaign.rulesSystem,
         rulesSummary,
         procedures: this.loadProcedures(rulesDir),
@@ -1209,6 +1342,8 @@ Be factual and terse. Do not speculate or add flavour. State each fact once, and
         sceneContext: '',
         turnCount: 0,
         pcStateJson,
+        partyState: {},
+        references,
         pendingOperatorItems: [],
       };
       this.runtimes.set(sessionId, runtime);
@@ -1239,7 +1374,9 @@ Be factual and terse. Do not speculate or add flavour. State each fact once, and
 
       const openingSegments: TurnSegment[] = [];
       const { narrative } = await this.runGmTurn(
-        'A new session is beginning. Greet the player and set the scene.',
+        'A new session is beginning. First record every PC with update_party_state: current HP, ' +
+          'spells memorised and other limited resources, taken from their character sheets and the ' +
+          'state page. Then greet the player and set the scene.',
         runtime,
         sessionId,
         (s) => { openingSegments.push(s); onSegment?.(s); },
@@ -1320,8 +1457,10 @@ Be factual and terse. Do not speculate or add flavour. State each fact once, and
       this.loadCoreRules(rulesDir) || (await rulesAgent.generateSessionSummary());
 
     // Recreate GM agent with restored history
+    const references = this.loadReferences(rulesDir);
     const gmProvider = this.createProvider();
     const gmAgent = new GmAgent(gmProvider, {
+      referenceTools: { spells: !!references.spells, monsters: !!references.monsters },
       gameSystem: campaign.rulesSystem,
       rulesSummary,
       procedures: this.loadProcedures(rulesDir),
@@ -1368,6 +1507,8 @@ Be factual and terse. Do not speculate or add flavour. State each fact once, and
       sceneContext: state.sceneContext,
       turnCount: state.turnCount,
       pcStateJson: state.pcStateJson,
+      partyState: state.partyState ?? {},
+      references,
       pendingOperatorItems: state.pendingOperatorItems,
     };
     this.runtimes.set(sessionId, runtime);
@@ -1388,7 +1529,7 @@ Be factual and terse. Do not speculate or add flavour. State each fact once, and
 
     const resumeSegments: TurnSegment[] = [];
     const { narrative } = await this.runGmTurn(
-      'The session is resuming. Briefly re-establish the scene.',
+      this.withTrackedState('The session is resuming. Briefly re-establish the scene.', runtime),
       runtime,
       sessionId,
       (s) => resumeSegments.push(s),
@@ -1437,7 +1578,13 @@ Be factual and terse. Do not speculate or add flavour. State each fact once, and
     }
 
     const emit = onSegment ?? (() => { /* no-op when caller doesn't need streaming */ });
-    const { narrative } = await this.runGmTurn(input, runtime, sessionId, emit, turnId);
+    const { narrative } = await this.runGmTurn(
+      this.withTrackedState(input, runtime),
+      runtime,
+      sessionId,
+      emit,
+      turnId,
+    );
 
     runtime.turnCount++;
 
@@ -1461,8 +1608,28 @@ Be factual and terse. Do not speculate or add flavour. State each fact once, and
    * Spec §10.4.
    */
   async endSession(sessionId: string): Promise<SessionEndResult> {
+    // A client that times out and retries must not start a second writeup, or get an
+    // error once the first has finished: share the running end, or return the saved recap.
+    const running = this.endingSessions.get(sessionId);
+    if (running) return running;
+
     const runtime = this.runtimes.get(sessionId);
-    if (!runtime) throw new Error(`No active session: ${sessionId}`);
+    if (!runtime) {
+      const done = this.sessionRepo.getById(sessionId);
+      if (done?.status === 'completed' && done.recapMarkdown) {
+        return { sessionId, recapMarkdown: done.recapMarkdown };
+      }
+      throw new Error(`No active session: ${sessionId}`);
+    }
+
+    const ending = this.endSessionOnce(sessionId, runtime).finally(() => {
+      this.endingSessions.delete(sessionId);
+    });
+    this.endingSessions.set(sessionId, ending);
+    return ending;
+  }
+
+  private async endSessionOnce(sessionId: string, runtime: SessionRuntime): Promise<SessionEndResult> {
 
     logger.info(`[Coordinator] endSession sessionId=${sessionId}`);
 
@@ -1522,7 +1689,11 @@ Be factual and terse. Do not speculate or add flavour. State each fact once, and
       '  "openThreads": ["<thread>"],\n' +
       xpAwardsField +
       '  "pendingOperatorItems": []\n' +
-      '}\n\nRespond with JSON only — no other text.';
+      '}\n\nRespond with JSON only — no other text.' +
+      (Object.keys(runtime.partyState).length > 0
+        ? '\n\nUse this tracked state for each character\'s final HP, spells and conditions:\n' +
+          SessionCoordinator.formatTrackedState({ partyState: runtime.partyState, sceneContext: '' })
+        : '');
 
     let writeup: SessionWriteup | null = null;
     for (let attempt = 0; attempt <= 2; attempt++) {
@@ -1623,7 +1794,7 @@ Be factual and terse. Do not speculate or add flavour. State each fact once, and
     const npcMemories = this.npcMemoryRepo.getUnincorporatedForSession(sessionId);
 
     const diceRollRows = db
-      .prepare(`SELECT id, session_id, turn_id, agent_id, expression, rolls_json, modifier, total, reason, secret, created_at FROM dice_rolls WHERE session_id = ?`)
+      .prepare(`SELECT id, session_id, turn_id, agent_id, expression, rolls_json, modifier, total, reason, secret, created_at FROM dice_rolls WHERE session_id = ? ORDER BY created_at`)
       .all(sessionId) as Array<{
         id: string;
         session_id: string;

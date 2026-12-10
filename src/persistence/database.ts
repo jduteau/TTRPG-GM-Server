@@ -76,6 +76,10 @@ export function migrate(db: Database.Database): void {
   if (!columns.some((c) => c.name === 'instructions')) {
     db.exec('ALTER TABLE sessions ADD COLUMN instructions TEXT');
   }
+  const stateColumns = db.pragma('table_info(session_state)') as Array<{ name: string }>;
+  if (stateColumns.length > 0 && !stateColumns.some((c) => c.name === 'party_state_json')) {
+    db.exec("ALTER TABLE session_state ADD COLUMN party_state_json TEXT NOT NULL DEFAULT '{}'");
+  }
 }
 
 // CLI entry point: `ts-node src/persistence/database.ts --reset-db <campaignId>`

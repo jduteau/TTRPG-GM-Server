@@ -12,7 +12,8 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
-    "db:reset": "ts-node src/persistence/database.ts --reset-db"
+    "db:reset": "ts-node src/persistence/database.ts --reset-db",
+    "build:osric-reference": "ts-node --transpile-only scripts/build-osric-reference.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.93.0",

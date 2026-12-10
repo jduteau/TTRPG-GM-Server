@@ -1,3 +1,5 @@
+import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { WikiIndex } from '../../src/wiki/wiki-index';
 
@@ -40,6 +42,41 @@ describe('WikiIndex', () => {
       const byTitle = index.getPage('Burne');
       expect(byAlias).not.toBeNull();
       expect(byAlias?.path).toBe(byTitle?.path);
+    });
+
+    it('registers vault-path keys so path-style links resolve', () => {
+      const index = buildFixtureIndex();
+      const byPath = index.getPage('Wiki/PCs/Aerin');
+      expect(byPath).not.toBeNull();
+      expect(byPath?.path).toBe(index.getPage('Aerin')?.path);
+    });
+
+    it('session briefing follows path-style links on the state page', () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wiki-paths-'));
+      try {
+        fs.mkdirSync(path.join(dir, 'Wiki', 'State'), { recursive: true });
+        fs.mkdirSync(path.join(dir, 'Wiki', 'PCs'), { recursive: true });
+        fs.mkdirSync(path.join(dir, 'Wiki', 'Locations'), { recursive: true });
+        fs.writeFileSync(
+          path.join(dir, 'Wiki', 'State', 'Current-Session.md'),
+          '---\ntype: knowledge\ndomain: state\n---\nParty:\n- [[Wiki/PCs/Thomas]] (Paladin 1)\n\nLocation: [[Wiki/Locations/Caves]]\n',
+        );
+        fs.writeFileSync(
+          path.join(dir, 'Wiki', 'PCs', 'Thomas.md'),
+          '---\ntype: entity\nentity-type: pc\nhp_current: 4\n---\n# Thomas\n',
+        );
+        fs.writeFileSync(
+          path.join(dir, 'Wiki', 'Locations', 'Caves.md'),
+          '---\ntype: entity\nentity-type: location\n---\n# Caves\n',
+        );
+        const index = new WikiIndex(dir);
+        index.rebuild();
+        const briefing = index.sessionBriefing({ statePagePath: 'Wiki/State/Current-Session' });
+        expect(briefing.partyMembers.map((pc) => pc.name)).toEqual(['Thomas']);
+        expect(briefing.currentLocation?.title).toBe('Caves');
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
     });
 
     it('atomic swap — concurrent query returns consistent state', () => {

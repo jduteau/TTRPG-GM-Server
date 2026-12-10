@@ -7,6 +7,7 @@ import {
   NpcAgentState,
   PcSnapshot,
   PendingOperatorItem,
+  TrackedCharacter,
 } from '../../types';
 
 export interface SessionRepository {
@@ -41,6 +42,7 @@ interface SessionStateRow {
   turn_count: number;
   pc_state_json: string;
   pending_operator_items_json: string;
+  party_state_json: string | null;
   updated_at: string;
 }
 
@@ -70,6 +72,7 @@ function rowToSessionState(row: SessionStateRow): SessionState {
     pendingOperatorItems: JSON.parse(
       row.pending_operator_items_json,
     ) as PendingOperatorItem[],
+    partyState: JSON.parse(row.party_state_json ?? '{}') as Record<string, TrackedCharacter>,
     updatedAt: row.updated_at,
   };
 }
@@ -141,8 +144,9 @@ export class SqliteSessionRepository implements SessionRepository {
       .prepare(
         `INSERT INTO session_state
            (session_id, gm_history_json, active_npcs_json,
-            scene_description, turn_count, pc_state_json, pending_operator_items_json, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            scene_description, turn_count, pc_state_json, pending_operator_items_json,
+            party_state_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(session_id) DO UPDATE SET
            gm_history_json          = excluded.gm_history_json,
            active_npcs_json         = excluded.active_npcs_json,
@@ -150,6 +154,7 @@ export class SqliteSessionRepository implements SessionRepository {
            turn_count               = excluded.turn_count,
            pc_state_json            = excluded.pc_state_json,
            pending_operator_items_json = excluded.pending_operator_items_json,
+           party_state_json         = excluded.party_state_json,
            updated_at               = excluded.updated_at`,
       )
       .run(
@@ -160,6 +165,7 @@ export class SqliteSessionRepository implements SessionRepository {
         state.turnCount,
         JSON.stringify(state.pcStateJson),
         JSON.stringify(state.pendingOperatorItems),
+        JSON.stringify(state.partyState ?? {}),
         state.updatedAt,
       );
   }

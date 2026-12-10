@@ -83,6 +83,10 @@ export class WikiIndex {
         for (const alias of page.aliases) {
           newMap.set(alias.toLowerCase().trim(), page);
         }
+        // Vault-path key, so path-style links such as [[Wiki/PCs/Thomas]] resolve too.
+        // Titles and aliases win if a path ever collides with one.
+        const pathKey = page.path.replace(/\\/g, '/').replace(/\.md$/i, '').toLowerCase().trim();
+        if (!newMap.has(pathKey)) newMap.set(pathKey, page);
       } catch (err) {
         console.error(`[WikiIndex] Failed to parse ${filePath}:`, err);
       }

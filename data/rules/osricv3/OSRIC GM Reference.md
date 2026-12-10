@@ -1590,6 +1590,75 @@ An attack from the unshielded flank denies the target any defensive advantages f
 
 **Two-Weapon Fighting:** If a character desires to fight with one weapon in each hand, the off-hand weapon must be either a dagger or a hand axe. The weapon in the primary hand attacks with a -2 modifier, and the off-hand weapon attacks at -4. The character's dexterity bonus (or penalty) for missile weapons is added to both attacks. Thus, a character with a dexterity of 3 would be attacking at -5/-7. However, although penalties can be offset, this rule can never result in a bonus to attacks! The off-hand weapon cannot be used to affect parrying.
 
+### Conditions
+
+Adventurers and monsters can end up in several different “conditions” that affect their ability to function. The original AD&D game wasn’t designed around conditions as an organisational principle, but putting the implicit conditions in one place serves as a useful reference tool.
+
+**Blinded:**
+Blinded creatures, if they rely on sight, have a -4 to hit, -4 on saving throws, and their AC is worsened by 4.
+
+**Confused:**
+Confusion normally arises from the confusion spell and similar spell-like effects. It means the creature is acting randomly according to a table of results. If not otherwise specified, general confusion may reference the Level 7 Druidic spell, confusion.
+
+**Dead:**
+The character can only be revived with a raise dead, resurrection, or reincarnation (and some ancestries cannot be raised or resurrected). There is one exception: fatal poisons can be reversed with certain spells and possibly antitoxins, so death from poison may be reversible if the spell or antidote is used quickly enough.
+The time window is determined by the level of the cleric casting the spell, or the power of the antidote, which is why “death” is considered immediate but is still “reversible”. See, for example, the description of the spell slow poison.
+
+**Deafened:**
+The character cannot hear. This doesn’t affect most actions in terms of the rules, but the GM will need to handle the fact that the character can’t hear what other characters are saying. The slight effect of deafness is not large enough to affect surprise, initiative, fighting, or spell casting.
+
+**Engaged In Melee Combat (“In Melee Range”):**
+If two combatants are within 10ft of each other, they are in melee range, whether or not they are actually targeting each other, and whether or not it’s possible for either of them to attack the other. In terms of 5ft squares, this means your melee range is the squares adjacent to yours and the squares around those adjacent squares.
+It’s important to understand that if you are using 5ft squares to show where everyone is located, even someone using a sword or dagger can attack across an empty 5ft square. The “range” of a melee attack, even if it’s the blow of a hand, is a full 10ft. This is because there’s a certain amount of chaotic movement in and out of squares as combatants shift around.
+That said, you can’t attack “past” an ally unless you have a reach weapon.
+You also can’t attack “past” an enemy to another enemy at all, even with a reach weapon.
+• Moving outside of this 10ft range from an enemy triggers a potential attack by that enemy if it is otherwise able to attack you. They might not be able to attack you because you are blocked by an ally, they might not be able to attack because they don’t have a melee weapon in hand, and they might be prevented from attacking by a condition (such as being stunned). But the reason isn’t the length of the weapon. All melee weapons potentially have a range of 10ft.
+• Moving into melee range of an enemy causes your movement to end because you are considered to have closed into combat.
+• Spells may be cast while engaged in melee combat, but may be disrupted. See Section 6.2 (and particularly 6.2.5) for more details on melee combat.
+Missile weapons fired at a target who is engaged in melee combat can’t be targeted and might hit allies. See 1.6.2.6. Missile Attacks.
+
+**Ethereal:**
+An ethereal creature is invisible, can pass through solid objects, and is immune to all attacks and spell effects, unless the attacker has a method to become ethereal or the spell/effect specifically affects creatures in the ethereal plane. The same works in reverse: the ethereal creature cannot attack or cast spells into the material plane, although objects and creatures in the material plane are visible to the ethereal creature.
+
+**Grappling:**
+Grappling is a “condition” reflecting that the character is not only engaged in Melee Combat but is subject to additional restrictions because the opponents are in physical close contact.
+This usually arises in unarmed combat, after one of the combatants gets past a fending-off attempt and is therefore inside the other combatant’s guard. A grappling character (1) cannot try to fend off unarmed attacks, (2) cannot cast spells, and (3) can only attack with a weapon of dagger-length or smaller (including natural weapons like claws). Ordinary restrictions for Melee Combat still apply (for example, the character is in Melee Combat for purposes of allies firing into Melee Combat). Creatures with natural weapons (such as claws and a bite) can attack normally while in the “grappling” condition; most monsters don’t actually grapple, they just continue biting and clawing.
+
+**Invisible:**
+An invisible opponent can only be attacked if their general location is known. The attack is at -4 to hit. If an opponent is invisible to the attacker, it cannot be attacked from behind (or from the flank). Note that more powerful monsters (those with sensitive smell or hearing, or more than six hit dice) will frequently be able to detect invisible opponents; there is a table in the GM Guide with this information. The monster cannot “see” the invisible creature and still attacks at -4, but since the general location is known, the creature can attack. Invisible creatures have a bonus of +4 on all saving throws.
+
+**Overborne:**
+This condition can happen when a defender is knocked prone or staggered by an overbearing attack, and cannot easily recover balance because of an ongoing attack. The victim is usually “staggered and overborne” or “prone and overborne,” and multiple conditions such as “grappled, staggered, and overborne” are possible. Being overborne does not create any penalties of its own; what it does is restrict the ability to get out of a staggered or prone condition. An overborne person cannot rise to their feet or recover from being staggered unless:
+• The overborne combatant is larger than the attacker and that attacker is the only enemy in melee combat range. In this case, “overbearing” lasts only for the round in which the condition is inflicted.
+• The opponents are grappling and the overborne combatant gets a result allowing them to rise.
+• The overbearing combatant dies, is reduced to unconsciousness, is overborne by another, or leaves melee combat range.
+
+**Paralyzed (Held):**
+This condition most commonly arises from a hold person or hold monster spell, although other situations can cause complete paralysis.
+Held creatures are physically helpless. If you’re holding a hand weapon and are not in melee range of another enemy, then you can use your hand weapon to automatically hit and kill the held creature, provided your hand weapon can affect it.
+When you want to make a normal attack against a held creature but another enemy is in melee range of you: if you attack the held creature with a weapon attack, unarmed attack, or touch spell, then you always hit it as long as your attack can affect that creature, unless you choose to miss for some reason. When you hit it with a weapon attack or unarmed attack, you can choose to inflict the maximum possible damage instead of rolling damage. If every creature you’re attacking is held, magically sleeping, or unconscious then your number of attacks in that round is doubled.
+
+**Prone:**
+A prone character or monster cannot attack, and may be attacked with a +4 bonus to hit. If they are not also overborne, they can rise to their feet as an action when it is their turn to act.
+
+**Sleeping (Magical Sleep):**
+A magically-sleeping character (or monster) cannot move or take any actions. Magically sleeping creatures are physically helpless. If you’re holding a hand weapon and are not in melee range of another enemy, then you can use your hand weapon to automatically hit and kill the magically sleeping creature, provided your hand weapon can affect it.
+When you want to make a normal attack against a magically-sleeping creature but another enemy is in melee range of you: if you attack the magically-sleeping creature with a weapon attack, unarmed attack, or touch spell, then you always hit it as long as your attack can affect that creature, unless you choose to miss for some reason. When you hit it with a weapon attack or unarmed attack, you can choose to inflict the maximum possible damage instead of rolling damage. If every creature you’re attacking is magically sleeping, unconscious, or held, then your number of attacks in that round is doubled.
+
+**Sleeping (Normal Sleep):**
+A person who is asleep normally, as opposed to magical sleep, cannot be killed automatically.
+You must roll to hit with a +4 bonus (prone opponent, even if they’re not technically prone), and the target gets no dexterity or shield benefits. However, an attacker may then make a die roll (as if they were an assassin) to kill the person.
+Your chance to succeed is 50%, plus 5% for each level you have (or hit dice, if this is a monster), minus 5% for every two levels (or every two hit dice) of your target. Round down; if your target has both hit dice and levels, then the GM decides which one to use. If your “assassination” attempt succeeds, you kill your target, regardless of its hit points. If the attempt fails, your target still takes damage as you had hit it with a weapon attack.
+
+**Staggered:**
+The character (or monster) is off balance or knocked to their knees by some force. This is usually a result of unarmed combat, but can also be the result of magic, an earthquake, or similar forces. Melee and missile attacks against a person in the staggered condition are made at +2.
+
+**Stunned:**
+Stunning usually refers to being mentally stunned, as per a power word stun spell, but some physical impacts, sights, or loud noises can cause mental stunning. A creature who is stunned cannot move or take any actions. They cannot use shields, gain no Dex bonuses, and may be attacked at +4. However, they are not entirely helpless, so they must be attacked normally. Example: power word stun.
+
+**Unconscious:**
+A creature might be knocked unconscious by a spell, but usually this condition arises when a character or creature is reduced to 0 hit points or fewer from loss of hit points in combat. A creature that is unconscious for any reason cannot take any actions, and can be attacked and killed automatically as if magically sleeping (see above).
+
 ### Attack and Saving Throw Matrices for Monsters
 
 | HIT DICE | ROLL REQUIRED TO HIT ARMOUR CLASS |
@@ -1956,6 +2025,120 @@ Movement in sailing vessels depends crucially on the wind. A sailing ship can ma
 Movement underwater may become an option if the players discover the correct magic items. All missile weapons, many hand weapons and many spells are virtually useless in this environment—assume that magic invoking fire will fail, and if it involves lightning, will most often strike the caster.
 
 ---
+
+## General Rules for Spellcasting
+
+Not all character classes can cast spells. Refer to your class description from Chapter 1 to see how many spell slots you have, and which spells you can memorise.
+• You can only cast spells that you’ve memorised. You memorise spells using your spell slots. If you don’t have spell slots, then you can’t cast spells, unless you have a magic item or special feature that says you can.
+• You can’t memorise a spell unless you have an empty spell slot. Memorising a spell fills one spell slot of the spell’s level.
+You can choose to forget a spell without casting it. If you do, this empties the spell slot.
+• You can only memorise or cast a spell if it’s the same level as the spell slot you’re using. So for example, you can’t memorise or cast a second level spell using a first level spell slot, and you also can’t memorise or cast a first level spell using a second level spell slot.
+• When you finish casting a spell, you forget that spell. You can’t cast it again, unless you have the same spell memorised in another spell slot.
+• Unless the spell description says otherwise, you can only cast a spell if the spell’s magical energy can travel in a straight line from the spell’s origin point to the spell’s target.
+• Unless the spell description states otherwise, a creature can’t be affected by more than one instance of a spell at the same time, unless that spell’s duration is Instantaneous. So for example, even if you bless a creature twice, it only gets the relevant bonus once; but an injured creature could receive several cure light wounds spells (even in the same combat segment) because cure light wounds is instantaneous.
+
+### Interruption Of A Spell
+A spell is “interrupted” if any of these things happen before you complete your spell:
+1. You lose any hit points;
+2. You become unable to perform a relevant component of the spell, for example if you’re grappled while casting a spell with a somatic component or silenced while casting a spell with a verbal component;
+3. You move (take a movement action), or something else moves you 5ft or more during the casting; or
+4. If a rule says your spell is interrupted.
+When your spell is interrupted, you forget the spell, the spell has no effect, and the casting time ends.
+
+### Spell Memorisation
+In most cases spell memorisation isn’t time-critical and can be hand-waved as long as the character gets an uninterrupted night’s sleep (“uninterrupted” may be important, because if the characters’ campsite is attacked by bandits at midnight, that’s not “uninterrupted”). However, as you gain access to higher-level spells, the exact time required may become important.
+You can’t memorise spells until you’ve rested in a quiet place without interruption for at least four hours. After the four hours, you can memorise one spell level every fifteen minutes.
+Example: To memorise one 3rd, two 2nd and four 1st level spells would take you (45+30+30+15+15+15+15=165) 165 minutes, or two hours and forty-five minutes of memorisation time.
+
+### Other General Rules
+Unless specifically noted, spells that have a duration (such as a number of rounds, turns, or days) do not “stack”. In other words, if the spell is cast a second time on the target, there is no increased effect.
+A second casting can be done to extend the duration, but unless otherwise noted, this is simply treated as a second casting of the spell. For example, if the spell allows a saving throw, the target has a chance to make the saving throw against the second casting. A saving throw against a second casting does not terminate the effects of a previously cast spell.
+
+### Schools Of Magic
+The schools of magic describe spells. The schools don’t have rules of their own—they’re just shorthand descriptions that say what a spell does.
+ABJURATION spells protect a creature, object, or place. They negate harmful effects, banish creatures from other planes, or create magical barriers and impediments.
+CONJURATION/SUMMONING spells move objects and creatures from one place or plane to another (conjuration) or call creatures from nearby (summoning). Conjuration doesn’t create objects, creatures, or effects out of nothing, but since they are often called from other planes of existence and appear out of thin air, it usually appears that the object or creature was created on the spot.
+DIVINATION spells find or reveal things that are lost, hidden, or obfuscated. They can give glimpses of the future, unearth forgotten secrets, translate languages, locate lost or hidden objects, or penetrate illusions, invisibility, or disguises.
+ENCHANTMENT spells mostly affect a target creature’s mind or senses. A few Enchantment spells are different and instead let you imbue a creature, object, or place with magical properties.
+EVOCATION spells call on raw elemental forces, and usually deal destruction.
+ILLUSION spells change how a creature, object, or place appears; or how the affected thing seems to other senses.
+NECROMANCY spells directly manipulate the forces of life and death.
+TRANSMUTATION spells can change the nature of a creature, object, or place. They might transform one thing into another, or make a thing weaker, stronger, bigger, or smaller. Many of these spells are minor alterations in the fabric of reality rather than a mere change in substance.
+
+### How to Read the Spell Descriptions
+
+**Spell Name**
+Sometimes two different classes have spells of the same name.
+Even though these spells have the same name, their effects can be slightly different. For example, the arcane (magic-user) version of Detect Magic isn’t the same as the divine (cleric) version.
+Make sure you’re looking up the right version for your class.
+Beneath the spell name is a short description. The first word is always arcane (mage), divine (cleric), druidic (druid) or phantasmal (illusionist), and it indicates which character classes can cast the spell. The second word is the spell’s school: abjuration, conjuration, divination, enchantment, evocation, illusion, necromancy or transmutation. After this, the spell’s level is listed.
+Check your class description from Chapter 1 to see which spell levels you can use; it isn’t the same as your character’s level. For example, a 6th level cleric can’t cast 6th level cleric spells.
+
+**Range**
+A spell’s range is (usually) the maximum distance to the centre of the spell’s area of effect. You can choose any range for your spell, up to this maximum, when you cast it.
+Most spells have a range expressed in feet.
+If the range is “Caster”, then the spell originates from you and moves when you do.
+
+If the range is “Nil”, then the spell originates from where you’re standing when you finish casting the spell, but doesn’t move when you do.
+If the range is “Touch”, then it affects a creature you touch.
+The creature can choose whether to try to avoid your touch, in which case you must roll “to hit” the creature as if you were striking it with a weapon. If you hit, the spell takes effect, and if you miss, it doesn’t, although you can keep trying to hit in later rounds as long as you don’t cast a different spell. In either case, you still lose the spell from your memory (empty the spell slot) once it is cast; there are no exceptions to this rule.
+
+**Duration**
+This is how long a spell lasts. Some spells are permanent, which means they last indefinitely but can be removed, for example by dispel magic. Other spells are instantaneous, which means they happen once and their effects can’t be dispelled afterwards. For example, a fireball is instantaneous. The fireball is magical but the damage it does can’t be removed by dispel magic after it’s gone off. Likewise, a cure light wounds spell is instantaneous, and the healing it does can’t be removed by dispel magic afterwards.
+Many spells have durations that are determined by the caster’s level in the spellcasting class. When a spell’s duration says something like “1 round per cleric level”, it refers to the caster’s levels in the cleric class, not the target’s.
+Many spells are measured in OSRIC’s standard increments of time. These are as follows:
+10 segments = 1 round (a minute)
+10 rounds = 1 turn (10 minutes)
+6 turns = 1 hour (60 minutes)
+Just to clarify and emphasise for people who might be accustomed to superficially similar game systems: In OSRIC, a turn is longer than a round.
+
+**Continuing Duration**
+Some spells have “Continuing” as their duration. This means the spell doesn’t have a fixed duration but continues as long as the caster continues to cast it.
+
+**Concentration**
+Some spells need “Concentration”. This means that for the spell’s whole duration, you must concentrate on maintaining it. While you’re concentrating, you can’t cast another spell, and unless the spell description says otherwise, you cannot move, fight with another weapon, or use another power such as Turn Undead. The concentration lasts until the spell ends, unless you choose to stop concentrating. When you stop concentrating, the spell ends.
+Concentration is broken if you’re killed, knocked out, stunned, mesmerised, or charmed, and some GMs might say your concentration is broken if you take substantial amounts of damage.
+When your concentration is broken, the spell ends.
+
+**Area Of Effect**
+This may be a geometric shape, such as “30ft radius”, in which case the area of effect doesn’t move.
+Area of effect might also be certain creatures or objects, in which case the area of effect moves with those creatures or objects until the spell ends. Often, a spell is a geometric shape that can move. In this case the Area of Effect will say something like “15ft radius around creature or object affected”.
+Some spells may have two or more possible areas of effect.
+When this happens, you can choose which area of effect applies when you cast the spell.
+The default rule for measuring distance when using 5ft squares is that if a measurement enters the square, it affects the entire square.
+
+**Components**
+Spells have one, two or three components. They’re listed as V, S, and/or M.
+“V” means Verbal. You must speak a mystical incantation to cast the spell. You can’t whisper a verbal component: you must speak it aloud. You can’t cast a spell with a verbal component if you’re affected by a silence spell, or gagged.
+“S” means Somatic, which is to say, gestures. You can only cast a spell with a somatic component if you have free use of at least one hand. (Some spellcasting creatures can use other appendages, such as tentacles, to gesture with. Humans and demi-humans must use their hands.)
+“M” means Material. You need an object to cast the spell. OSRIC leaves it to the GM to decide which objects are appropriate, but if the object has a gold piece cost, then the spell will say so.
+Sometimes, casting the spell might destroy the material component used.
+
+**Casting Time**
+This is how long it takes you to cast the spell. See Duration, above, and Time Measurement (Section 1.5.1), for how this works.
+Where a spell has a casting time, you must continue to cast the spell for its entire casting time. The only things you can do are to speak the spell’s magic words (if it has a verbal component), make its magical gestures (if it has a somatic component), and handle any material components in the precise manner prescribed by the spell. If you stop casting, suffer damage, or if you walk, run, or ride a mount while you’re casting a spell, then the spell is interrupted. You can cast a spell from a moving vehicle such as the deck of a ship.
+
+The casting time includes the segment in which the caster begins casting. See examples below.
+Fast: A spell with a 1-segment casting time. The spell takes effect in the same segment it is cast.
+1 Round: The spell takes effect in the next round, in the same segment number as the start of casting in the prior round.
+1 Turn: The spell takes effect 9 rounds after the round in which it was cast, in the same segment number it was originally cast.
+
+For spells with a casting time measured in segments:
+Segment when spell takes effect = (segment when caster begins casting: the caster initiative segment) + (casting time minus 1).
+Examples:
+• A spell cast in segment 1 with a 2-segment casting time takes effect in segment 2.
+• A spell cast in segment 1 with a 5-segment casting time takes effect in segment 5.
+• A spell cast in segment 5 with a 4-segment casting time takes effect in segment 8.
+• A spell cast in segment 6 with an 8-segment casting time would take effect in segment 13, but there is no segment 13, so it will go off in segment 3 of the next round.
+
+**Continuing Casting Time**
+Some spells have “continuing” as part of their casting time. This means that the spell takes effect after the listed casting time, but you must continue to cast the spell in order to maintain it. If the casting is interrupted, the spell ends.
+All the normal casting time rules apply during a continuing casting time, except that you can choose to walk. When you do this you can move up to half your normal speed. You can’t leap, swim, or climb as part of this movement (exception: non-humanoid creatures can use their normal mode of locomotion, so a spell casting merman could choose to swim).
+Continuing casting time isn’t the same as concentration. During a continuing casting time, you’re still chanting the spell’s mystic syllables, and you’re still making its magical gestures if any.
+
+**Reverse**
+Some spells are reversible. They are treated as the same spell for purposes of being able to understand the magic. If you can memorise a spell, and the spell has a reverse, then you can choose to memorise the reverse of the spell instead.
+When your character is preparing for an adventure, reversible spells must be memorised in one form or the other. After you’ve memorised one version of the spell, you can’t change your mind and cast the reversed form. You can, of course, use two spell slots to memorise both versions of a reversible spell.
 
 # Magic Items
 

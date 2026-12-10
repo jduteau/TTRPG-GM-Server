@@ -319,21 +319,35 @@ function buildStatePageBlock(block: string): string {
   ].join('\n');
 }
 
+/** "54 (16, 5, 15, 18)" for multi-die rolls, so each die can be checked. */
+function formatRollResult(r: DiceRollRecord): string {
+  let dice: number[] = [];
+  try {
+    const parsed = JSON.parse(r.rollsJson) as unknown;
+    if (Array.isArray(parsed)) dice = parsed.filter((d): d is number => typeof d === 'number');
+  } catch {
+    /* fall through to the total only */
+  }
+  return dice.length > 1 ? `${r.total} (${dice.join(', ')})` : String(r.total);
+}
+
+function rollRows(rolls: DiceRollRecord[]): string {
+  return rolls
+    .map((r) => `| ${r.expression} | ${formatRollResult(r)} | ${(r.reason ?? '').replace(/\|/g, '/')} | ${r.agentId} |`)
+    .join('\n');
+}
+
 function buildDiceRollSummary(rolls: DiceRollRecord[]): string {
   const visible = rolls.filter((r) => !r.secret);
   if (visible.length === 0) return '## Dice Roll Summary\n*(No non-secret rolls this session)*';
 
-  const rows = visible
-    .map((r) => `| ${r.expression} | ${r.total} | ${r.reason ?? ''} | ${r.agentId} |`)
-    .join('\n');
-
   return [
     '## Dice Roll Summary',
-    '*(Non-secret rolls only)*',
+    '*(Non-secret rolls only. Multi-die rolls list each die. GET /sessions/{id}/rolls returns every roll, secret ones included.)*',
     '',
     '| Expression | Result | Reason | Agent |',
     '|-----------|--------|--------|-------|',
-    rows,
+    rollRows(visible),
   ].join('\n');
 }
 

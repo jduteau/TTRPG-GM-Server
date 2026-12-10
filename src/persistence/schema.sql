@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS session_state (
   turn_count               INTEGER NOT NULL DEFAULT 0,
   pc_state_json            TEXT NOT NULL DEFAULT '{}',               -- PC frontmatter snapshot from session start
   pending_operator_items_json TEXT NOT NULL DEFAULT '[]',            -- wiki pages needed + rules gaps/contradictions
+  party_state_json         TEXT NOT NULL DEFAULT '{}',               -- GM-tracked HP, spells, conditions
   updated_at               TEXT NOT NULL
 );
 

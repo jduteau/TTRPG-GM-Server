@@ -11,6 +11,13 @@ call query_wiki for that area (and for the faction that occupies it) and run
 what it says: who is there, how many, what they carry, what they know, and what
 treasure is present. Do this even if you think you remember it.
 
+Game statistics come from the same sources. When the module or wiki gives a creature
+fixed hit points, use them; do not roll hit points it already gives. Use the numbers,
+armour class, damage, morale and treasure it lists. When an entry says it is "the same
+as" another area, it inherits that area's creatures, equipment and treasure, including
+the coins each creature carries. A standard monster entry (lookup_monster) only fills
+what the module and wiki leave out.
+
 You MAY invent: sensory detail, atmosphere, phrasing, dialogue style, and
 unnamed incidental creatures or objects that change nothing.
 

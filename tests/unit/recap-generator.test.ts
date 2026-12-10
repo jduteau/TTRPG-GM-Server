@@ -300,6 +300,16 @@ describe('RecapGenerator', () => {
       expect(out).not.toContain('Hidden');
     });
 
+    it('lists each die of a multi-die roll', () => {
+      const rolls = [
+        makeDiceRoll({ expression: '4d20', rollsJson: '[16,5,15,18]', modifier: 0, total: 54, reason: 'Crossbows' }),
+        makeDiceRoll({ id: 'roll-2', expression: '1d20', rollsJson: '[12]', modifier: 0, total: 12 }),
+      ];
+      const out = generateRecap(makeInput({ diceRolls: rolls }));
+      expect(out).toContain('| 4d20 | 54 (16, 5, 15, 18) | Crossbows |');
+      expect(out).toContain('| 1d20 | 12 |');
+    });
+
     it('raw transcript contains all turns in order', () => {
       const turns = [
         makeTurn({ turnNumber: 1, playerInput: 'Look around.', gmOutput: 'You see a door.' }),

@@ -2,7 +2,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { LLMMessage, LLMProvider } from '../types';
 import { BaseAgent } from './base-agent';
-import { getGmTools } from '../tools/tool-registry';
+import { getGmTools, GmToolOptions } from '../tools/tool-registry';
+import { LLMTool } from '../types';
 
 const GM_ONLY_LEAK_REGEX = /\[GM ONLY:[^\]]*\]/g;
 
@@ -20,6 +21,8 @@ export interface GmAgentOptions {
   sessionInstructions?: string;
   maxToolCallsPerTurn?: number;
   maxTokens?: number;
+  /** Which rules lookups exist for this game system (spell and monster indexes). */
+  referenceTools?: GmToolOptions;
 }
 
 /**
@@ -42,10 +45,15 @@ export class GmAgent extends BaseAgent {
 
   constructor(provider: LLMProvider, options: GmAgentOptions) {
     const systemPrompt = GmAgent.buildSystemPrompt(options);
-    super(provider, systemPrompt, getGmTools(), {
+    super(provider, systemPrompt, getGmTools(options.referenceTools), {
       maxTokens: options.maxTokens ?? 16000,
     });
     this.maxToolCallsPerTurn = options.maxToolCallsPerTurn ?? 10;
+  }
+
+  /** The GM's full tool set. */
+  get toolList(): LLMTool[] {
+    return this.tools;
   }
 
   /**
