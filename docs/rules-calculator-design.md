@@ -321,11 +321,19 @@ For a mob, the GM can register "goblin 1".."goblin 6" in one call. A wildcard
 `"goblin *"` shorthand is possible later.
 
 **Auto-registration.** When an attack or save names an entity that isn't tracked, the
-code registers it rather than refusing: it takes the name's base ("goblin 4" →
-Goblin), fills AC, HD, damage and save line from `monsters.json`, rolls HP, and
-flags it in the result ("goblin 4 auto-registered from the OSRIC entry; HP rolled 4.
-Use the module's HP if it gives one"). If the name matches no monster entry, that
-attack is an error.
+code registers it rather than refusing. It takes the name's base ("goblin 4" →
+Goblin) and looks for stats in this order:
+
+1. **The module text** for the current area: the first stat line naming the creature
+   (`Wandering Goblins: 6 males (AC 6, HD 1-1, hp 3 each, ...)`). Fixed HP comes from
+   here. Session 3 showed why this comes first: the GM rolled the wandering goblins'
+   HP (6, 4, 1, 1, 1, 4) although B2 gives "hp 3 each", because the wiki summary
+   left the stat line out and the GM didn't go back to the module text.
+2. **`monsters.json`** for anything the module doesn't give; HP is then rolled.
+
+The result says where the stats came from ("goblin 4 registered from B2: AC 6,
+HD 1-1, hp 3" or "from the OSRIC entry; HP rolled 4"). If the name matches nothing,
+that attack is an error.
 
 **Module stat formats.** B2 is a Basic D&D module; the others will be AD&D modules.
 

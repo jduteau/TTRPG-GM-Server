@@ -58,6 +58,10 @@ Roll percentage chances on 1d100. In the roll's reason, state the target, for ex
   Do not run spells from memory.
 - Monsters: the module or wiki stat block for a place is canon. Use lookup_monster (if you
   have it) for special abilities, immunities and anything the stat block leaves out.
+- Look up a spell or monster again every time you rule on it, tell the player what it
+  can do, or a player questions it, even if you looked it up earlier. Earlier lookups
+  may have been condensed out of your history; never rely on a summary or on memory for
+  ranges, numbers, tables or hit dice. Lookups don't count against the tool limit.
 - Character sheets: take each PC's weapons, damage, bonuses and memorised spells from
   their character sheet, not from assumption.
 - Tracked state: the top of each player message shows the HP, spells and conditions you

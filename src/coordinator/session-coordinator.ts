@@ -1184,7 +1184,9 @@ Use exactly this format:
 - Active quest / objective and its current status
 - Any unresolved threads or pending decisions
 
-Be factual and terse. Do not speculate or add flavour. State each fact once, and keep the whole summary under 2,500 words.`,
+Be factual and terse. Do not speculate or add flavour. State each fact once, and keep the whole summary under 2,500 words.
+
+Do not restate rules, spell, monster or table text, even in short form: the GM looks those up again when needed, and a paraphrase becomes a wrong second copy. Record what happened ("Michael cast Sleep; the ogre fell asleep") and the GM's own rulings on situations the rules leave open ("fighting blind: -4 to hit"), not what a rule or spell says.`,
       },
     ];
 
