@@ -39,10 +39,40 @@ export const LOOKUP_MONSTER_TOOL: LLMTool = {
   },
 };
 
-/** The spell and monster indexes, for any rules directory that has the files. */
+export const LOOKUP_MAGIC_ITEM_TOOL: LLMTool = {
+  name: 'lookup_magic_item',
+  description:
+    "Look up a magic item's description from the game system's books: potions, scrolls, rings, rods, staves, wands, magic armour and weapons, miscellaneous magic, cursed items and artifacts. Use it whenever a magic item is found, identified or used. Results show which classes can use the item.",
+  inputSchema: {
+    type: 'object',
+    properties: {
+      name: { type: 'string', description: "Item name, e.g. 'Ring of Protection' or 'Healing'" },
+      type: {
+        type: 'string',
+        enum: [
+          'potion',
+          'scroll',
+          'rod-staff-or-wand',
+          'armour-or-shield',
+          'sword',
+          'weapon',
+          'miscellaneous-magic',
+          'ring',
+          'cursed-item',
+          'artifact',
+        ],
+        description: 'Kind of item, when names could clash (a Healing potion and a Staff of Healing)',
+      },
+    },
+    required: ['name'],
+  },
+};
+
+/** The spell, monster and magic item indexes, for any rules directory that has the files. */
 export const STANDARD_REFERENCES: ReferenceDecl[] = [
   { tool: LOOKUP_SPELL_TOOL, file: 'spells.json', categoryField: 'casterClass' },
   { tool: LOOKUP_MONSTER_TOOL, file: 'monsters.json' },
+  { tool: LOOKUP_MAGIC_ITEM_TOOL, file: 'magic-items.json', categoryField: 'type' },
 ];
 
 export function lookupTool(ref: ReferenceDecl): RulesTool {
@@ -66,6 +96,7 @@ function counterSchema(): Record<string, unknown> {
   return {
     anyOf: [
       { type: 'number' },
+      { type: 'string', description: 'current/max, e.g. "3/3"' },
       {
         type: 'object',
         properties: { current: { type: 'number' }, max: { type: 'number' } },

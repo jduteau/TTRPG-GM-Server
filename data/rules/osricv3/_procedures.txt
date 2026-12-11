@@ -1,42 +1,118 @@
-## Check Procedures (OSRIC)
-Transcribed from the OSRIC GM Reference. A module or wiki rule for a specific place
-overrides these. Percentage chances: roll 1d100, success if the result is equal to or
-under the chance.
+## Check Procedures (OSRIC 3.0)
+Transcribed from the OSRIC 3.0 Player and GM Guides. A module or wiki rule for a specific
+place overrides these. "X in 6" means roll 1d6 and succeed on X or less. Percentage
+chances: roll 1d100, success on the chance or less. Roll checks the players couldn't
+know about (wandering monsters, listening, searching, getting lost) secretly.
 
-### Wandering monsters — use the row for where the party actually is
-- Dungeon, cave, or other enclosed site: check every third turn (30 minutes); typically
-  1 in 6 (1d6). The level or lair key may give a different frequency or chance.
-- Wilderness (outdoors, travelling or camped): two checks each day plus a third check at
-  night; 1 in 12 (1d12). Do NOT check once per watch or per leg of a journey.
-  Lower the frequency in patrolled or civilised land; raise it in infested country.
+### Wandering monsters: use the row for where the party actually is
+- Dungeon, cave or other enclosed site: check every third turn (30 minutes), 1 in 6.
+  The level or room key may give a different frequency or chance. Noise (chopping down
+  a door, repeated attempts at a stuck door, a long negotiated search) calls for an extra
+  check, possibly at a higher chance.
+- Wilderness (travelling or camped): two checks each day plus a third at night, 1 in 12.
+  Do NOT check once per watch or per leg of a journey. Check less often in patrolled or
+  civilised land, more often in infested country.
 - A module rule about when checks happen (for example near camps) replaces the above.
+- Getting lost (wilderness, checked secretly each day): never when following a road,
+  river or other clear feature, an accurate map, or a guide who knows the land.
+  Otherwise about 10-25% in normal terrain, more at night, in fog or in forest. A lost
+  party veers randomly within a 60° arc ahead (120° on a very bad roll).
 
-### Surprise
-- Each side that could be surprised rolls 1d6: 1 = surprised for one segment,
-  2 = surprised for two segments, 3 or more = not surprised.
-- A side that has already alerted the other gets no surprise; the alerted side does not roll.
-- Ranger: surprised only on a 1; surprises others on 1-3.
+### Starting an encounter
+1. Surprise: each side that could be surprised rolls 1d6 once. 1 = surprised for one
+   segment, 2 = two segments, 3+ = not surprised (unless the other side surprises on
+   1-3 or more, when the roll up to that number gives that many segments). A side that
+   alerted the other (noise at a door, a failed attempt to force a stuck door) cannot
+   surprise it, and the alerted side doesn't roll. Being on guard is not enough to skip
+   the roll.
+   - A character's Dex surprise modifier (+1 at Dex 16, +2 at 17, +3 at 18-19; −1 to −3
+     at Dex 5 to 3) removes or adds surprise segments for that character only. It never
+     creates surprise on the other side.
+   - Ranger: may take −1 on their side's roll to surprise others and +1 on rolls made
+     to surprise them.
+   - Elf or halfling scouting alone (Lightfooted): 4 in 6 to surprise, 2 in 6 if they
+     must open a door. Only in no armour, leather, studded leather or padded, and with
+     no one else within 90 ft.
+   - Unsurprised creatures act in surprise segments: attack, charge, close, flee, begin
+     a spell (only one-segment spells finish) or move one-tenth of their round's move.
+2. Distance: 1d4+4 × 10 ft in a dungeon (×10 yards outdoors), or 1d3 × 10 ft (yards)
+   if either side is surprised. Adjust for terrain, ambushes and line of sight.
+3. Reaction, when the GM wants it random: d100 plus the negotiator's Charisma reaction
+   modifier. 01-05 very hostile (attack), 06-25 hostile, 26-45 unfavourable (probably
+   attack), 46-55 neutral, 56-75 favourable (wait to hear an offer), 76-95 friendly,
+   96-00 very friendly.
 
-### Exploration actions
-- Listen: 10% (elf, gnome, halfling, half-orc 15%); thieves use Hear Noise. Max 3 attempts.
-- Force a stuck door: 2 in 6, adjusted for Strength. Locked doors need a key, lock picking,
-  knock, or breaking down.
-- Secret doors: searching takes 1 turn per 10x10 ft; 1 in 6 (elf, half-elf 2 in 6).
-  An elf passing within 10 ft notices one on 1 in 6.
-- Dwarf stone-kenning (within 10 ft, only when the player says they are looking):
-  slopes 75%, new construction 75%, shifting walls 66%, stonework traps 50%, depth 50%.
+### Combat rounds
+- Before initiative, ask every player for their action and decide the monsters'.
+  Spellcasters must declare their spell. A declared action can't be changed later
+  unless it has become impossible; then allow the closest action.
+- Initiative: each side rolls 1d6 and acts in that segment (low is better). Missile
+  users adjust by Dex. Fighters, rangers and paladins with Melee Attack Combinations
+  attack in segments 1 and 10. Anyone who hasn't acted by segment 6 loses the action.
+- A spell starts in the caster's segment and goes off after its casting time; any
+  damage to the caster before then loses the spell.
+- Morale (monsters, hirelings and henchmen; never PCs): base 50% + 5% per hit die. Roll
+  d100 over the total and the check fails. Apply the morale modifiers (query_rules
+  "morale") for casualties and odds. Check when they are clearly losing, at most twice
+  a battle. If they pass the second check they fight to the death. Fail by 25% or less:
+  retreat. Fail by 51% or more: surrender. Undead, trolls and mindless creatures never
+  check.
 
-### Class abilities
-- Ranger tracking: 90% rural or wilderness, 65% urban or dungeon, adjusted for age of
-  trail, terrain and weather. Rangers have no Move Silently or Hide skill.
-- Thief, level 1 base: Climb 80%, Find Traps 25%, Hear Noise 10%, Hide in Shadows 20%,
-  Move Quietly 20%, Open Locks 30%, Pick Pockets 35%, Read Languages 1%. Adjust for
-  Dexterity and ancestry; use the character sheet or query_rules for these and higher levels.
-- Paladin: detect evil within 60 ft when concentrating (no roll); lay on hands once a day,
-  2 hp per level; turns undead only from 3rd level.
-- Turning undead: use query_rules for the table.
+### Exploration actions (dungeon turn = 10 minutes)
+- Listen: 1 round, helmet off, party quiet. 10% (elf, gnome, halfling, half-orc 15%);
+  thieves and assassins use Listen from their table. At most 3 tries before a turn's rest.
+- Stuck door: 1 round per try, success on the minor test of strength on 1d6 (1 for Str 3-7, 1-2 for
+  Str 8-15, 1-3 for Str 16-18/50, 1-4 for 18/51-18/99, 1-5 for 19). Retries allowed;
+  a failed try ruins surprise on whatever is behind the door. Locked, barred or held
+  doors need a key, lock picking, knock, chopping (a full turn or more), or the
+  "extraordinary success" on the strength table.
+- Quick look from a doorway (1 segment, with light): shows obvious features, writing and
+  monsters in plain sight. An elf (not a half-elf) notices a secret door on 1 in 6. With
+  infravision only: vague shapes, no writing, no secret doors.
+- Quick check of a room: 1 turn per 20 × 20 ft. Everyone inside gets the secret door
+  chance below (finds the location, not the opening), finds open pits automatically, and
+  finds a closed pit or trap door on 2 in 6 each.
+- Thorough search for secret doors: 1 turn per 10 × 10 ft, 1 in 6 (elf and half-elf 2 in 6;
+  hidden or covered objects 3 in 6 for them). Finding how a found secret door opens takes
+  another turn and another roll at the same chance.
+- Traps: only thieves and assassins (Traps skill, 1 round per object or 5 × 5 ft spot) and
+  dwarves (stone-kenning) can find them by searching; everyone else finds them with a pole,
+  thrown objects or by setting them off. A trap that isn't avoided or disarmed goes off
+  50% of the time when someone passes.
+- Rest: 1 turn in every 6, plus 1 turn after each fight and 2 turns after a chase. A party
+  that skips rest is fatigued (slower, worse in combat, NPC morale drops).
+- Movement: the cautious exploring rate allows mapping; up to 5× that through known areas
+  (no mapping); 10× when fleeing (then a double rest).
+
+### Class and ancestry abilities (1 round per attempt unless stated)
+- Dwarf stone-kenning (only when the player says they are examining stonework):
+  slopes 75%, new construction 75%, sliding or shifting walls or rooms 65%, stonework
+  traps 50%, depth underground 50%.
+- Gnome stone-kenning: slopes 80%, unsafe ceiling, walls or floor 70%, depth 60%,
+  direction of north underground 50%.
+- Elf and half-elf sleep and charm resistance (90% and 30%) is rolled by saving_throw.
+- Ranger tracking: 90% rural or wilderness, 65% urban or dungeon, adjusted for the age of
+  the trail, terrain, weather, light and later traffic. Rangers have no hide or move
+  quietly skills.
+- Thief and assassin skills: d100 against the character sheet's percentages. Always roll;
+  01 always succeeds and 00 always fails. Hide and Move Quietly: the thief knows whether
+  they succeeded. Pick Pockets: −5% per level or hit die of the target above 3rd; failing
+  by 20% or more means the target notices. A thief who succeeds at Hide during a noisy
+  fight can get behind an enemy to backstab. For skills not on the sheet, query_rules
+  "thief skills".
+- Paladin: Detect Evil at will (no roll). Lay on Hands once a day until the next dawn,
+  2 hp per paladin level, self included. Cure disease by touch once a week (twice at 5th,
+  three times at 10th). Turns undead from 3rd level as a cleric two levels lower.
+- Turning undead: replaces the cleric's attack or spell that round and can't be
+  interrupted. One d20 roll against the turning table (query_rules "turning undead") for
+  each type in a 100 ft, 180° arc that can see the holy symbol. A number: turn 2d6 on that
+  roll or higher, for 3d4 rounds. T: turned. D: 2d6 destroyed. D*: 1d6+6 destroyed. Only
+  one attempt a day against the same group. Attacking a turned undead ends the turning.
 
 ### Anything not listed
-OSRIC has no general skill system. Mundane actions succeed without a roll. Do not invent
-skill checks for a character who has no such ability. For something genuinely beyond the
-mundane, call query_rules first; if there is no rule, judge a chance and tell the player.
+OSRIC has no general skill system. Mundane actions (riding, swimming, climbing a rope or
+tree) succeed without a roll. Do not invent skill checks for a character who has no such
+ability. For something genuinely beyond the mundane, call query_rules first; if there is
+no rule, set a chance from the character's class, level, ancestry and abilities (the
+strength tests, system shock or a saving throw are good models), tell the player the
+chance, and roll.

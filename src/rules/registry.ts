@@ -24,17 +24,38 @@ export const DEFAULT_MODULE: RulesModule = {
   references: STANDARD_REFERENCES,
 };
 
-const MODULES: Record<string, RulesModule> = {};
+/** Builds a module for a rules directory (the OSRIC module loads its tables from it). */
+export type RulesModuleFactory = (rulesDir: string) => RulesModule;
 
-/** Registers a module under its id. Returns a function that removes it again (for tests). */
-export function registerRulesModule(module: RulesModule): () => void {
-  MODULES[module.id] = module;
+const MODULES: Record<string, RulesModule | RulesModuleFactory> = {};
+const BUILT = new Map<string, RulesModule>();
+
+/**
+ * Registers a module, or a factory for one, under an id: the name of the rules
+ * directory it serves. Returns a function that removes it again (for tests).
+ */
+export function registerRulesModule(module: RulesModule): () => void;
+export function registerRulesModule(id: string, factory: RulesModuleFactory): () => void;
+export function registerRulesModule(a: RulesModule | string, b?: RulesModuleFactory): () => void {
+  const id = typeof a === 'string' ? a : a.id;
+  const entry = typeof a === 'string' ? b! : a;
+  MODULES[id] = entry;
+  for (const key of [...BUILT.keys()]) if (path.basename(key) === id) BUILT.delete(key);
   return () => {
-    if (MODULES[module.id] === module) delete MODULES[module.id];
+    if (MODULES[id] === entry) delete MODULES[id];
+    for (const key of [...BUILT.keys()]) if (path.basename(key) === id) BUILT.delete(key);
   };
 }
 
 /** The module whose id is the rules directory's name, or the default module. */
 export function rulesModuleFor(rulesDir: string): RulesModule {
-  return MODULES[path.basename(rulesDir)] ?? DEFAULT_MODULE;
+  const entry = MODULES[path.basename(rulesDir)];
+  if (!entry) return DEFAULT_MODULE;
+  if (typeof entry !== 'function') return entry;
+  let built = BUILT.get(rulesDir);
+  if (!built) {
+    built = entry(rulesDir);
+    BUILT.set(rulesDir, built);
+  }
+  return built;
 }

@@ -156,7 +156,8 @@ The store knows `hp` is a counter, not what 0 hp means. After every change the s
 calls the module's `onChange`, which can return follow-on changes:
 
 - OSRIC: a PC at 0 to −9 gets `unconscious`; at −10 or below, `dead`; a monster at 0 or
-  below, `dead`; damage to an already unconscious PC sets −10.
+  below, `dead`. (A blow to an unconscious PC kills outright, but the hook can't tell a
+  blow from the GM's 1-a-round bleeding, so `resolve_attack` applies that rule.)
 - Blades: `stress` reaching 9 adds a trauma and resets stress.
 
 Because hooks run on every change, the rule holds whether the damage came from
@@ -648,6 +649,44 @@ data/rules/osricv3/weapons.json      damage, kind and speed factor by name
    attack; dagger vs short sword on a tie; a wolf and a fighter both hit on a tie.
 5. Play a combat session and compare seconds per combat turn and tool calls per turn
    against session 2.
+
+### Status
+
+- Steps 0–2 are built. Step 1 grew into regenerating the OSRIC GM Reference from the
+  3.0 books (`scripts/build-osric-gm-reference.ts`); the old one was mostly OSRIC 2.
+  The 3.0 rules that differ are in `class-abilities.json`: Heroic Assault (segment 1,
+  one attack per weak enemy up to level) replaces Fighting the Unskilled; Melee Attack
+  Combination (fighter and paladin 3/2 at 7th, 2/1 at 13th; ranger 8th and 15th);
+  Mighty Blow at 8th; monster saves count a plus as the next die; the monk is a class.
+- Step 2: `src/rules/osric/` has the module (`index.ts`), sheet seeding, the AC check
+  and combatants (`combatants.ts`), and stat lines for registration from the module
+  text or `monsters.json` (`stat-lines.ts`). Sheet problems go to the recap under
+  "Character Sheet Checks". All eight current sheets pass.
+- Step 3: `attack.ts` (resolve_attack) and `saves.ts` (saving_throw), registered by the
+  module with prompt notes. Differences from the plan above, from the 3.0 text:
+  Heroic Assault (declared as a situation) replaces Fighting the Unskilled; 3.0 has no
+  flank rule (the `flank` situation removes the shield, from the shield note);
+  concealment is −1 to −4 to the attack; range is −2 per increment after the first, none
+  past five; Mighty Blow adds a negative roll-needed to damage. A missed rule worth
+  knowing: natural attacks have no speed factor, so they resolve first in a segment and
+  land simultaneously with anything else in it. A thrown weapon without a `count` gets
+  one throw. Attacks and shield blocks per round are counted in memory (not saved).
+- Step 4: the tools were already dispatched through `module.tools()` with their flags
+  (no coordinator switch cases; `countsTowardLimit` and `parallelSafe` replace the old
+  sets). Prompt: the base prompt's damage-tracking and `roll_dice` lines now defer to the
+  combat tools, and the OSRIC notes say damage from them is already recorded, so
+  `update_party_state` adjust doesn't subtract it twice. `_procedures.txt` was rewritten
+  from the 3.0 books. `tests/integration/osric-combat.test.ts` plays a round through the
+  coordinator on the real `osricv3` data and a seeded sheet. It found and fixed: counters
+  now accept "3/3" strings, and a PC is tracked under the sheet's `name` (the page title
+  from the file name stays as an alias).
+- `use_ability` (`abilities.ts`) has Lay on Hands only: paladin level from the sheet,
+  2 hp per level to one creature (self by default), once until dawn. Uses go in a tracked
+  `used` list, so they are saved and show in the per-turn block; `dawn: true` clears the
+  "until dawn" ones. Turning undead and spell slots wait until they are needed.
+- B-series stat lines and AD&D ones are read by one parser, so no per-module format
+  setting is needed. Normal men ("NM", "LVL 0") fight as level-0 fighters and save on
+  the lowest monster row.
 
 ## Decisions
 

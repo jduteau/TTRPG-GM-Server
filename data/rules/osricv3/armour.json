@@ -1,0 +1,22 @@
+{
+  "source": "OSRIC 3.0 Player Guide, Table 1.4.2.G: Armour (descending AC; the ascending value is 20 minus it)",
+  "notes": "Shields improve AC by 1 and block one (small), two (medium) or three (large) attacks a round from the front or shield side. A magical bonus lowers AC by that much on armour and shield alike. Wearing magical armour lifts its movement cap by 30ft and its weight doesn't count.",
+  "armour": [
+    { "name": "None", "ac": 10, "weight": 0, "movementCap": null, "cost": "-", "aliases": ["no armour", "unarmoured"] },
+    { "name": "Banded", "ac": 4, "weight": 35, "movementCap": 90, "cost": "90 gp", "aliases": ["banded mail"] },
+    { "name": "Chain mail", "ac": 5, "weight": 30, "movementCap": 90, "cost": "75 gp", "aliases": ["chainmail", "chain"] },
+    { "name": "Elfin mail", "ac": 5, "weight": 15, "movementCap": 120, "cost": "not sold", "aliases": ["elfin chain", "elven chain"] },
+    { "name": "Leather", "ac": 8, "weight": 15, "movementCap": 120, "cost": "5 gp", "aliases": ["leather armour"] },
+    { "name": "Padded", "ac": 8, "weight": 10, "movementCap": 90, "cost": "4 gp", "aliases": ["padded armour"] },
+    { "name": "Plate mail", "ac": 3, "weight": 45, "movementCap": 60, "cost": "400 gp", "aliases": ["plate"] },
+    { "name": "Ring mail", "ac": 7, "weight": 35, "movementCap": 90, "cost": "30 gp", "aliases": [] },
+    { "name": "Scale or lamellar", "ac": 6, "weight": 40, "movementCap": 60, "cost": "45 gp", "aliases": ["scale mail", "scale", "lamellar"] },
+    { "name": "Splint", "ac": 4, "weight": 40, "movementCap": 60, "cost": "80 gp", "aliases": ["splint mail"] },
+    { "name": "Studded leather", "ac": 7, "weight": 20, "movementCap": 90, "cost": "15 gp", "aliases": [] }
+  ],
+  "shields": [
+    { "size": "small", "acBonus": 1, "blocksPerRound": 1, "weight": 5, "cost": "10 gp" },
+    { "size": "medium", "acBonus": 1, "blocksPerRound": 2, "weight": 8, "cost": "12 gp" },
+    { "size": "large", "acBonus": 1, "blocksPerRound": 3, "weight": 10, "cost": "15 gp" }
+  ]
+}

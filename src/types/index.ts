@@ -133,6 +133,15 @@ export interface CampaignConfig {
    *  - 'open':   improvised play; the GM invents freely but never contradicts the wiki. (default)
    */
   worldCanon?: 'strict' | 'open';
+  /**
+   * House rules for the rules calculator. All off by default: by the book, a natural 20
+   * or 1 does nothing special on an attack, and a natural 20 doesn't save.
+   */
+  houseRules?: {
+    naturalTwentyHits?: boolean;
+    naturalOneMisses?: boolean;
+    naturalTwentySaves?: boolean;
+  };
 }
 
 export interface Campaign {
@@ -360,7 +369,13 @@ export interface PendingRuling {
   turn: number;
 }
 
-export type PendingOperatorItem = PendingWikiPage | PendingRuling;
+/** A problem the rules module found on a PC sheet at session start. */
+export interface PendingSheetCheck {
+  type: 'sheet_check';
+  problem: string;
+}
+
+export type PendingOperatorItem = PendingWikiPage | PendingRuling | PendingSheetCheck;
 
 export interface SessionState {
   sessionId: string;

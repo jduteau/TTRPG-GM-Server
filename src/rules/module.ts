@@ -41,6 +41,8 @@ export interface TrackerDeclaration {
   lists: Record<string, ListDecl>;
   /** Fixed characteristics (ac, hd, alignment), merged on update. */
   stats: Record<string, string>;
+  /** Stats the tools use but the per-turn block leaves out (a PC's class, STR, armour). */
+  hiddenStats?: string[];
 }
 
 // ── References ───────────────────────────────────────────────────────────────
@@ -74,6 +76,8 @@ export interface RulesContext {
   dice: DiceService;
   references: Record<string, ReferenceIndex>;
   campaign: CampaignConfig;
+  /** The campaign's adventure module text, for monster stats (read when first used). */
+  moduleText?: () => string;
 }
 
 export interface RulesTool {
@@ -106,8 +110,11 @@ export interface RulesModule {
    * further (OSRIC: 0 hp adds "unconscious"). Changes it makes do not re-run the hook.
    */
   onChange?(change: StateChange, state: StateStore): void;
-  /** Fills the tracker from the PC sheets at session start. */
-  seed?(pcs: PcSnapshot[], state: StateStore): void;
+  /**
+   * Fills the tracker from the PC sheets at session start. Returns problems found on
+   * the sheets (AC parts that don't add up), for the operator.
+   */
+  seed?(pcs: PcSnapshot[], state: StateStore): string[] | void;
   /** Extra prompt text explaining the module's tools, appended to the GM prompt. */
   promptNotes?: string;
 }

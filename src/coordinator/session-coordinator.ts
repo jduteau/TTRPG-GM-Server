@@ -54,6 +54,7 @@ import type { DiceService, RulesContext, RulesModule, RulesTool } from '../rules
 import { StateStore } from '../rules/state-store';
 import { moduleTools } from '../rules/generic-tools';
 import { rulesModuleFor } from '../rules/registry';
+import '../rules/modules';
 import { insertDiceRoll } from '../persistence/dice-roll.helper';
 import { CampaignRepository } from '../persistence/repositories/campaign.repo';
 import { SessionRepository } from '../persistence/repositories/session.repo';
@@ -77,6 +78,8 @@ interface SessionRuntime {
   /** The rules module, its tools, reference indexes and the tracker. */
   rules: RulesRuntime;
   pendingOperatorItems: PendingOperatorItem[];
+  /** The adventure module text, cached for rules tools. */
+  moduleText?: string;
 }
 
 interface RulesRuntime {
@@ -287,6 +290,7 @@ export class SessionCoordinator {
       dice,
       references: runtime.rules.references,
       campaign: campaign?.configJson ?? ({} as CampaignConfig),
+      moduleText: () => (runtime.moduleText ??= this.loadModuleText(runtime.campaignId)),
     };
   }
 
@@ -1331,7 +1335,8 @@ Do not restate rules, spell, monster or table text, even in short form: the GM l
 
       // Create GM agent
       const rules = this.loadRules(rulesDir);
-      rules.module.seed?.(briefing.partyMembers, rules.state);
+      const sheetProblems = rules.module.seed?.(briefing.partyMembers, rules.state) ?? [];
+      for (const problem of sheetProblems) logger.warn(`[Coordinator] sheet check: ${problem}`);
       const gmProvider = this.createProvider();
       const gmAgent = new GmAgent(gmProvider, {
         rulesTools: [...rules.tools.values()].map((t) => t.definition),
@@ -1364,7 +1369,7 @@ Do not restate rules, spell, monster or table text, even in short form: the GM l
         turnCount: 0,
         pcStateJson,
         rules,
-        pendingOperatorItems: [],
+        pendingOperatorItems: sheetProblems.map((problem) => ({ type: 'sheet_check' as const, problem })),
       };
       this.runtimes.set(sessionId, runtime);
 
@@ -1394,9 +1399,14 @@ Do not restate rules, spell, monster or table text, even in short form: the GM l
 
       const openingSegments: TurnSegment[] = [];
       const { narrative } = await this.runGmTurn(
-        'A new session is beginning. First record every PC with update_party_state: current HP, ' +
-          'spells memorised and other limited resources, taken from their character sheets and the ' +
-          'state page. Then greet the player and set the scene.',
+        runtime.rules.state.size > 0
+          ? 'A new session is beginning. HP, AC and weapons are already recorded from the character ' +
+              'sheets (see Tracked state). First record each PC\'s memorised spells and other limited ' +
+              'resources with update_party_state, from their sheets and the state page. Then greet the ' +
+              'player and set the scene.'
+          : 'A new session is beginning. First record every PC with update_party_state: current HP, ' +
+              'spells memorised and other limited resources, taken from their character sheets and the ' +
+              'state page. Then greet the player and set the scene.',
         runtime,
         sessionId,
         (s) => { openingSegments.push(s); onSegment?.(s); },

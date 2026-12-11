@@ -254,6 +254,15 @@ describe('RecapGenerator', () => {
       expect(out).toContain('gap');
     });
 
+    it('lists character sheet checks', () => {
+      const items: PendingOperatorItem[] = [
+        { type: 'sheet_check', problem: 'Michael: sheet AC is 9, but the parts come to 10 (No armour 10).' },
+      ];
+      const out = generateRecap(makeInput({ pendingOperatorItems: items }));
+      expect(out).toContain('### Character Sheet Checks');
+      expect(out).toContain('- Michael: sheet AC is 9, but the parts come to 10 (No armour 10).');
+    });
+
     it('includes ambiguity type in rules table', () => {
       const items: PendingOperatorItem[] = [
         {

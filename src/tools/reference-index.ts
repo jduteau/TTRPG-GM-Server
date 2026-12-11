@@ -19,7 +19,7 @@ export interface ReferenceEntry {
 }
 
 export interface ReferenceFile {
-  kind: 'spells' | 'monsters';
+  kind: 'spells' | 'monsters' | 'magic-items';
   source: string;
   generatedAt: string;
   entries: ReferenceEntry[];

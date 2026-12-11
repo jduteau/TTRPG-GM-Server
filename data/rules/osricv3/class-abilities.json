@@ -1,0 +1,366 @@
+{
+  "source": "OSRIC 3.0 Player Guide, chapters 2 (Ancestry) and 3 (Classes), typed by hand. Hit points, levels and the rest come from the PC sheets.",
+  "notes": [
+    "Backstab multiplies the damage die roll only; Strength and magic bonuses are added after. The extra-dice backstab is an optional rule and is not used.",
+    "heroicAssault: from minLevel, against enemies whose hit dice cannot roll 8 or more hp (1-1 HD and 1d6+1 can be targeted; 1d8 and 2d4 cannot). The attacker acts in segment 1 and makes one attack against each targetable enemy in reach, up to one per level, and no other attack that round.",
+    "attackCombination: 3/2 is two attacks (segments 1 and 10, regardless of initiative) in odd rounds of a combat and one attack in normal initiative order in even rounds; 2/1 is segments 1 and 10 every round. A second attack pushed past segment 10 is lost.",
+    "mightyBlow: when the roll needed to hit is below 0, the amount below 0 is added to damage."
+  ],
+  "races": {
+    "dwarf": {
+      "toHitVs": [
+        {
+          "bonus": 1,
+          "targets": [
+            "goblin",
+            "half-orc",
+            "hobgoblin",
+            "orc"
+          ]
+        }
+      ],
+      "attackedBy": [
+        {
+          "penalty": -4,
+          "attackers": [
+            "giant",
+            "titan",
+            "troll"
+          ],
+          "note": "The GM decides which other very large humanoids count as giants."
+        }
+      ],
+      "stalwart": true
+    },
+    "gnome": {
+      "toHitVs": [
+        {
+          "bonus": 1,
+          "targets": [
+            "kobold",
+            "goblin"
+          ]
+        }
+      ],
+      "attackedBy": [
+        {
+          "penalty": -4,
+          "attackers": [
+            "giant"
+          ]
+        }
+      ],
+      "stalwart": true
+    },
+    "elf": {
+      "weaponToHit": [
+        {
+          "bonus": 1,
+          "weapons": [
+            "Bow, long",
+            "Bow, short",
+            "Composite bow, long",
+            "Composite bow, short"
+          ]
+        },
+        {
+          "bonus": 1,
+          "weapons": [
+            "Sword, long",
+            "Sword, short"
+          ]
+        }
+      ],
+      "resist": {
+        "sleep": 90,
+        "charm": 90
+      }
+    },
+    "half-elf": {
+      "resist": {
+        "sleep": 30,
+        "charm": 30
+      }
+    },
+    "halfling": {
+      "weaponToHit": [
+        {
+          "bonus": 3,
+          "weapons": [
+            "Bow, long",
+            "Bow, short",
+            "Composite bow, long",
+            "Composite bow, short",
+            "Sling"
+          ]
+        }
+      ],
+      "stalwart": true
+    },
+    "half-orc": {},
+    "human": {}
+  },
+  "stalwart": {
+    "appliesTo": [
+      "aimed",
+      "poison",
+      "spells"
+    ],
+    "byConstitution": [
+      {
+        "con": [
+          4,
+          6
+        ],
+        "bonus": 1
+      },
+      {
+        "con": [
+          7,
+          10
+        ],
+        "bonus": 2
+      },
+      {
+        "con": [
+          11,
+          13
+        ],
+        "bonus": 3
+      },
+      {
+        "con": [
+          14,
+          17
+        ],
+        "bonus": 4
+      },
+      {
+        "con": [
+          18,
+          19
+        ],
+        "bonus": 5
+      }
+    ]
+  },
+  "classes": {
+    "fighter": {
+      "heroicAssault": {
+        "minLevel": 2,
+        "targetMaxHpBelow": 8,
+        "segment": 1
+      },
+      "attackCombination": [
+        {
+          "levels": [
+            7,
+            12
+          ],
+          "rate": "3/2"
+        },
+        {
+          "levels": [
+            13,
+            null
+          ],
+          "rate": "2/1"
+        }
+      ],
+      "mightyBlow": {
+        "minLevel": 8
+      }
+    },
+    "paladin": {
+      "heroicAssault": {
+        "minLevel": 2,
+        "targetMaxHpBelow": 8,
+        "segment": 1
+      },
+      "attackCombination": [
+        {
+          "levels": [
+            7,
+            12
+          ],
+          "rate": "3/2"
+        },
+        {
+          "levels": [
+            13,
+            null
+          ],
+          "rate": "2/1"
+        }
+      ],
+      "mightyBlow": {
+        "minLevel": 8
+      },
+      "protectionFromEvil": {
+        "radius": 10,
+        "evilAttackerToHit": -2,
+        "saveBonusVsEvil": 2
+      },
+      "layOnHands": {
+        "hpPerLevel": 2,
+        "per": "day (until dawn)"
+      }
+    },
+    "ranger": {
+      "heroicAssault": {
+        "minLevel": 2,
+        "targetMaxHpBelow": 8,
+        "segment": 1
+      },
+      "attackCombination": [
+        {
+          "levels": [
+            8,
+            14
+          ],
+          "rate": "3/2"
+        },
+        {
+          "levels": [
+            15,
+            null
+          ],
+          "rate": "2/1"
+        }
+      ],
+      "mightyBlow": {
+        "minLevel": 8
+      },
+      "fellHanded": {
+        "perLevel": 1,
+        "targets": "evil humanoid or giant",
+        "meleeOnly": true
+      }
+    },
+    "thief": {
+      "backstab": {
+        "toHit": 4,
+        "multiplier": [
+          {
+            "levels": [
+              1,
+              4
+            ],
+            "times": 2
+          },
+          {
+            "levels": [
+              5,
+              8
+            ],
+            "times": 3
+          },
+          {
+            "levels": [
+              9,
+              12
+            ],
+            "times": 4
+          },
+          {
+            "levels": [
+              13,
+              16
+            ],
+            "times": 5
+          },
+          {
+            "levels": [
+              17,
+              null
+            ],
+            "times": 6
+          }
+        ]
+      }
+    },
+    "assassin": {
+      "backstab": {
+        "toHit": 4,
+        "multiplier": [
+          {
+            "levels": [
+              1,
+              4
+            ],
+            "times": 2
+          },
+          {
+            "levels": [
+              5,
+              8
+            ],
+            "times": 3
+          },
+          {
+            "levels": [
+              9,
+              12
+            ],
+            "times": 4
+          },
+          {
+            "levels": [
+              13,
+              15
+            ],
+            "times": 5
+          }
+        ]
+      }
+    },
+    "cleric": {},
+    "druid": {},
+    "illusionist": {},
+    "magic-user": {},
+    "monk": {}
+  },
+  "creatureTypes": {
+    "_note": "Which monsters count as humanoids and giants for Fell Handed (ranger) and racial abilities. A creature also counts when the GM gives it the tag 'humanoid' or 'giant'.",
+    "humanoid": [
+      "bugbear",
+      "gnoll",
+      "goblin",
+      "hobgoblin",
+      "kobold",
+      "lizard man",
+      "orc",
+      "half-orc",
+      "troglodyte",
+      "gnome",
+      "dwarf",
+      "elf",
+      "halfling",
+      "human",
+      "bandit",
+      "brigand",
+      "berserker",
+      "merman",
+      "sahuagin",
+      "kuo-toa",
+      "drow",
+      "duergar",
+      "norker",
+      "xvart",
+      "flind",
+      "quaggoth"
+    ],
+    "giant": [
+      "giant",
+      "ogre",
+      "ogre mage",
+      "ettin",
+      "troll",
+      "titan",
+      "cyclops",
+      "fomorian",
+      "firbolg",
+      "verbeeg"
+    ]
+  }
+}

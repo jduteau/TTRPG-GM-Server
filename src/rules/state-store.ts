@@ -288,6 +288,14 @@ export class StateStore {
 
   private counterFromValue(value: unknown, before?: Counter): Counter | null {
     if (typeof value === 'number' && Number.isFinite(value)) return { ...before, current: value };
+    if (typeof value === 'string') {
+      // "3/3", "-2 / 8" or "5": the way HP is usually written.
+      const m = /^\s*(-?\d+)\s*(?:\/\s*(\d+)\s*)?$/.exec(value);
+      if (!m) return null;
+      const current = Number(m[1]);
+      const max = m[2] !== undefined ? Number(m[2]) : before?.max;
+      return max === undefined ? { current } : { current, max };
+    }
     if (value && typeof value === 'object') {
       const v = value as { current?: unknown; max?: unknown };
       const current = typeof v.current === 'number' ? v.current : before?.current;
@@ -319,7 +327,7 @@ export class StateStore {
 
   // ── Display ──────────────────────────────────────────────────────────────
 
-  static formatEntity(e: TrackedEntity): string {
+  static formatEntity(e: TrackedEntity, hiddenStats: string[] = []): string {
     const parts: string[] = [];
     for (const [k, c] of Object.entries(e.counters)) parts.push(c.max !== undefined ? `${k} ${c.current}/${c.max}` : `${k} ${c.current}`);
     for (const [k, v] of Object.entries(e.texts)) if (v) parts.push(`${k}: ${v}`);
@@ -332,6 +340,7 @@ export class StateStore {
       parts.push(`${k}: ${shown.join(', ')}`);
     }
     const stats = Object.entries(e.stats)
+      .filter(([k]) => !hiddenStats.includes(k))
       .map(([k, v]) => `${k} ${Array.isArray(v) ? v.join('/') : String(v)}`)
       .join(', ');
     if (stats) parts.push(stats);
@@ -341,7 +350,7 @@ export class StateStore {
   }
 
   format(): string {
-    return this.list().map((e) => StateStore.formatEntity(e)).join('\n');
+    return this.list().map((e) => StateStore.formatEntity(e, this.declaration.hiddenStats)).join('\n');
   }
 
   // ── Persistence ──────────────────────────────────────────────────────────

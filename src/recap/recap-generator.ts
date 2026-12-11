@@ -4,6 +4,7 @@ import {
   NpcMemoryRecord,
   PendingOperatorItem,
   PendingRuling,
+  PendingSheetCheck,
   PendingWikiPage,
   PcSnapshot,
   SessionWriteup,
@@ -275,6 +276,17 @@ function buildOperatorItems(items: PendingOperatorItem[]): string {
       const question = ruling.question.replace(/\|/g, '\\|');
       lines.push(`| ${ruling.turn} | ${question} | ${type} | ${response} |`);
     }
+  }
+
+  const sheetChecks = items.filter((i): i is PendingSheetCheck => i.type === 'sheet_check');
+  if (sheetChecks.length > 0) {
+    lines.push(
+      '',
+      '### Character Sheet Checks',
+      '*(Found when the session started. Fix the sheets so the calculator and the sheets agree.)*',
+      '',
+      ...sheetChecks.map((c) => `- ${c.problem}`),
+    );
   }
 
   return lines.join('\n');
