@@ -7,6 +7,7 @@ import type { PcSnapshot } from '../../types';
 import type { ReferenceDecl, RulesModule, StateChange, TrackerDeclaration } from '../module';
 import type { EntityOp, StateStore, TrackedEntity } from '../state-store';
 import { CONDITIONS, LABELS, MasksData, labelValue, signed, titleCase } from './data';
+import { masksTools } from './tools';
 
 export const TEAM = 'Team';
 
@@ -186,15 +187,33 @@ export const MASKS_OPENING =
 
 export const MASKS_PROMPT_NOTES = `## Tracked State (Masks)
 - Each hero is tracked with their five Labels, conditions, potential, who holds Influence over
-  them (influence_held_by), forward and ongoing bonuses, and pending items. The Team pool is
-  the "${TEAM}" entity's team counter. Keep them current with update_party_state every time
-  something changes: a Label shift, a condition marked or cleared, potential, Influence given
-  or lost, Team added or spent, burn, doom.
+  them (influence_held_by), forward and ongoing bonuses, moves and pending items. The Team pool
+  is the "${TEAM}" entity's team counter. The move tools below record their own changes; use
+  update_party_state for the rest: conditions marked or cleared by the fiction, bonuses gained
+  (add '+1 forward vs Mantis' to bonuses), Team added by moves, burn, doom. If a hero with all
+  five conditions must mark another, add 'taken out'.
 - The fifth potential clears the track and adds "advance due" to pending: ask the player to
   choose an advance, then remove it. A full doom track does the same with "doomsign due".
-- Use lookup_move for a move's exact text, Label and condition penalty before ruling on any
-  playbook move. Roll with the Label the move names, minus 2 for each penalising condition
-  marked, +1 with Influence over the target, and never more than +4 or less than −3 in total.`;
+- Use lookup_move for a move's exact text before ruling on a move that doesn't roll.
+
+## Move Tools (Masks)
+- Name the move the fiction triggers, then call make_move for every rolled move, for the
+  player's hero and GM-run teammates alike. It picks the Label, applies condition penalties,
+  Influence (give target), the bonuses you name in use, burn and the +4/−3 cap, rolls, and
+  marks potential on a miss. Never choose the Label or add the numbers yourself. NPCs and
+  villains don't roll: make a GM move.
+- After the roll, offer Team: teammates who can help in the fiction spend it with after_roll
+  (one each). after_roll also applies taking advantage of Influence (−2 to the roller, or +1
+  to their own move against someone) and defending against a PC (−2), and fixes potential.
+- Labels: when someone with Influence tells a hero who they are, say which Labels would
+  shift and ask the player to accept or reject. Accept: shift_labels with the source. Reject:
+  make_move "Reject someone's Influence" with that person as target. Every other shift (comfort
+  or support, end of session, moves) is shift_labels too. A blocked shift marks a condition.
+- Influence changes (defend, provoke, team moves, end of session) go through influence; it
+  turns Influence gained twice into a Label shift or +1 forward.
+- "Enter battle as a team" is make_move with the leader as who and battle options; it adds
+  the Team. Record other gains of Team with update_party_state on the "${TEAM}" entity.
+- Narrate from the result lines; don't recompute them.`;
 
 export function createMasksModule(rulesDir: string): RulesModule {
   const data = MasksData.load(rulesDir);
@@ -204,6 +223,7 @@ export function createMasksModule(rulesDir: string): RulesModule {
     references: MASKS_REFERENCES,
     onChange: masksRules,
     promptNotes: MASKS_PROMPT_NOTES,
+    tools: () => masksTools(data),
     seededOpening: MASKS_OPENING,
     seed(pcs, state, page) {
       const problems: string[] = [];

@@ -360,7 +360,7 @@ export class SessionCoordinator {
           name: pc.name,
           ...SessionCoordinator.liveFields(pc, rules),
         });
-        lines.push(`- ${line}`);
+        lines.push(/^\s*[-*] /.test(line) ? line.trim() : `- ${line}`);
       }
       lines.push('');
     }

@@ -139,3 +139,17 @@ they would be filled from the tracker instead.
   world context is built. Reference lookups ignore accents ("Protégé" = "protege").
 - The Masks `_defaults.yaml` state page template now has `team_pool`, `{labels}` and
   `{influence}`. The existing campaign's stored templates still need that change.
+- Step 3 is done. `src/rules/masks/tools.ts` adds `make_move`, `after_roll`, `shift_labels`
+  and `influence` (with `after_roll` split out of `make_move` so Team, Influence −2/+1 and
+  defend against a PC change the roll after the dice and fix potential). The prompt notes
+  now tell the GM to use them for every rolled move. Tests: `tests/unit/masks-tools.test.ts`,
+  including the two session 1 mistakes (Cinder's comfort or support at Mundane −1, Glitch's
+  unleash with Freak). The last roll per hero is kept in memory only, so `after_roll` can't
+  change a roll made before a server restart.
+- Step 4 is done. `tests/integration/masks-session.test.ts` plays an exchange through the
+  coordinator with the Masks default templates: make_move (Cinder's comfort or support at
+  Mundane −1, a miss), after_roll (Vigil spends Team), shift_labels (Cypher's words), and
+  checks the tools offered, the prompt notes, the tracked state in the player message, the
+  saved state, the dice log, and the recap (Sheet Updates, team_pool, Labels, Influence,
+  party lines). It found that party line templates starting with "- " got a second bullet
+  in the prompt ("- - [[...]]"); the coordinator no longer adds one to such lines.
