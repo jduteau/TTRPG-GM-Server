@@ -1,0 +1,94 @@
+{
+  "source": "Masks: A New Generation core book (2018), chapter 5, checked by hand against the text.",
+  "labels": ["danger", "freak", "savior", "superior", "mundane"],
+  "labelRange": [-2, 3],
+  "rollCap": [-3, 4],
+  "conditions": {
+    "afraid": { "penalises": ["Directly engage a threat"], "clear": "run from something difficult" },
+    "angry": { "penalises": ["Comfort or support someone", "Pierce the mask"], "clear": "hurt someone or break something important" },
+    "guilty": { "penalises": ["Provoke someone", "Assess the situation"], "clear": "make a sacrifice to absolve your guilt" },
+    "hopeless": { "penalises": ["Unleash your powers"], "clear": "fling yourself into easy relief" },
+    "insecure": { "penalises": ["Defend someone", "Reject someone's Influence"], "clear": "take foolhardy action without consulting your team" }
+  },
+  "potential": 5,
+  "laterAdvances": [
+    "Unlock your Moment of Truth after it's been used once",
+    "Change playbooks",
+    "Take an adult move",
+    "Take an adult move",
+    "Lock a Label, and add +1 to a Label of your choice",
+    "Retire from the life or become a paragon of the city"
+  ],
+  "playbooks": [
+    {
+      "name": "Beacon", "aliases": ["The Beacon"], "importantLabels": ["mundane", "savior"],
+      "choose": "two moves",
+      "influence": "You are so excited to be here. Give Influence over you to three of your teammates.",
+      "extras": { "drives": "Four marked drives; when you fulfil one, strike it out and mark potential, clear a condition, or take Influence over someone involved. When all four are struck, mark four new ones." },
+      "advances": ["Take another move from your playbook", "Take another move from your playbook", "Take a move from another playbook", "Take a move from another playbook", "Take a move from another playbook", "Someone permanently loses Influence over you; add +1 to a Label", "Rearrange your Labels as you choose, and add +1 to a Label", "Unlock your Moment of Truth"]
+    },
+    {
+      "name": "Bull", "aliases": ["The Bull"], "importantLabels": ["danger"],
+      "choose": "two moves, plus one Bull's Heart role",
+      "influence": "Give your love and rival Influence over you, but that's it.",
+      "extras": { "love": "The Bull's love (has Influence)", "rival": "The Bull's rival (has Influence)", "role": "Bull's Heart role: Defender, Friend, Listener or Enabler" },
+      "advances": ["Take another move from your playbook", "Take another move from your playbook", "Take a move from another playbook", "Take a move from another playbook", "Someone permanently loses Influence over you; add +1 to a Label", "Rearrange your Labels as you choose, and add +1 to a Label", "Unlock your Moment of Truth", "Choose another two roles for The Bull's Heart"]
+    },
+    {
+      "name": "Delinquent", "aliases": ["The Delinquent"], "importantLabels": ["superior"],
+      "choose": "three moves",
+      "influence": "You care way more than you let on. Give three teammates Influence over you.",
+      "extras": {},
+      "advances": ["Take another move from your playbook", "Take another move from your playbook", "Take a move from another playbook", "Take a move from another playbook", "Someone permanently loses Influence over you; add +1 to a Label", "Rearrange your Labels as you choose, and add +1 to a Label", "Unlock your Moment of Truth", "Add +1 to any two Labels"]
+    },
+    {
+      "name": "Doomed", "aliases": ["The Doomed"], "importantLabels": ["freak", "danger", "savior"],
+      "choose": "two doom triggers and one doomsign",
+      "influence": "Give Influence to two of your teammates.",
+      "extras": { "doom": "Doom track, 0-5 boxes; when it fills, clear it and take a doomsign", "doomsigns": "Doomsigns taken", "nemesis": "The nemesis embodying your doom" },
+      "advances": ["Take a move from another playbook", "Take a move from another playbook", "Take a move from another playbook", "Someone permanently loses Influence over you; add +1 to a Label", "Rearrange your Labels as you choose, and add +1 to a Label", "Unlock your Moment of Truth", "Clear a doomsign; you lose access to that move for now", "Get burn and three flares (from the Nova's playbook)"]
+    },
+    {
+      "name": "Janus", "aliases": ["The Janus"], "importantLabels": ["mundane"],
+      "choose": "The Mask and two other moves",
+      "influence": "Give two of your teammates Influence over you.",
+      "extras": { "mask_label": "The Label the mask embodies (freak, danger, savior or superior)", "obligations": "Three obligations of the secret identity" },
+      "advances": ["Take another move from your playbook", "Take another move from your playbook", "Take a move from another playbook", "Take a move from another playbook", "Someone permanently loses Influence over you; add +1 to a Label", "Change your mask's Label; add +1 to your mask's new Label", "Unlock your Moment of Truth", "Take drives from the Beacon's playbook"]
+    },
+    {
+      "name": "Legacy", "aliases": ["The Legacy"], "importantLabels": ["savior"],
+      "choose": "two moves",
+      "influence": "Give Influence to all of your teammates.",
+      "extras": { "legacy": "Members of the legacy: active, retired, next, greatest opponent" },
+      "advances": ["Take another move from your playbook", "Take another move from your playbook", "Take a move from another playbook", "Someone permanently loses Influence over you; add +1 to a Label", "Rearrange your Labels as you choose, and add +1 to a Label", "Unlock your Moment of Truth", "Take a Sanctuary from the Doomed playbook", "Unlock the remaining two powers of your suite"]
+    },
+    {
+      "name": "Nova", "aliases": ["The Nova"], "importantLabels": ["freak"],
+      "choose": "four flares",
+      "influence": "Happy facade: give Influence to three teammates. Locked down: give Influence to one teammate.",
+      "extras": { "burn": "Burn held (lost at the end of the scene)", "flares": "The four flares chosen" },
+      "advances": ["Take a move from another playbook", "Take a move from another playbook", "Someone permanently loses Influence over you; add +1 to a Label", "Rearrange your Labels as you choose, and add +1 to a Label", "Unlock your Moment of Truth", "Unlock three new flares", "Unlock three new flares", "Take The Bull's Heart from the Bull playbook"]
+    },
+    {
+      "name": "Outsider", "aliases": ["The Outsider"], "importantLabels": ["superior", "freak"],
+      "choose": "three moves",
+      "influence": "Haughty: give no one Influence. Cheerful: give everyone Influence over you.",
+      "extras": {},
+      "advances": ["Take another move from your playbook", "Take another move from your playbook", "Take a move from another playbook", "Someone permanently loses Influence over you; add +1 to a Label", "Rearrange your Labels as you choose, and add +1 to a Label", "Unlock your Moment of Truth", "Choose two new abilities from any playbook as you come into your own", "You adopt a human life; take Secret Identity and The Mask from the Janus playbook"]
+    },
+    {
+      "name": "Protégé", "aliases": ["The Protégé", "Protege", "The Protege"], "importantLabels": ["superior"],
+      "choose": "three moves",
+      "influence": "Playful: give Influence to two teammates. Business: give Influence to no teammates. The mentor, an adult, has Influence by default.",
+      "extras": { "mentor_embodies": "The Label the mentor embodies", "mentor_denies": "The Label the mentor denies", "mentor_resources": "Resources from the mentor" },
+      "advances": ["Take another move from your playbook", "Take another move from your playbook", "Take a move from another playbook", "Someone permanently loses Influence over you; add +1 to a Label", "Rearrange your Labels as you choose, and add +1 to a Label", "Unlock your Moment of Truth", "Add +2 to the Label your mentor embodies or denies", "Choose up to four more resources from your mentor"]
+    },
+    {
+      "name": "Transformed", "aliases": ["The Transformed"], "importantLabels": ["freak", "danger"],
+      "choose": "three moves",
+      "influence": "Give Influence to one teammate.",
+      "extras": {},
+      "advances": ["Take another move from your playbook", "Take another move from your playbook", "Take a move from another playbook", "Take a doom, doomtrack, and doomsigns from the Doomed playbook", "Someone permanently loses Influence over you; add +1 to a Label", "Rearrange your Labels as you choose, and add +1 to a Label", "Unlock your Moment of Truth", "Mutate further and reveal another two new abilities (chosen from any playbook)"]
+    }
+  ]
+}

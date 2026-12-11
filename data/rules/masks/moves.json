@@ -1,0 +1,968 @@
+{
+ "kind": "moves",
+ "source": "Masks: A New Generation core book (2018), checked by hand against the text.",
+ "generatedAt": "2026-12-11",
+ "fields": {
+  "roll": "the Label added (danger, freak, savior, superior, mundane); 'conditions' = + conditions marked; 'flat' = no Label; 'mentor_embodies', 'mentor_denies', 'mask' = the Label the sheet names; null = no roll",
+  "penalty": "the condition that gives -2 to this move",
+  "uses": "the basic move this one is (for a playbook move that rolls a basic move with another Label); the penalty and options come from it",
+  "inverted": "take a powerful blow: a miss is the best result",
+  "burn": "burn the Nova spends"
+ },
+ "entries": [
+  {
+   "name": "Directly engage a threat",
+   "category": "basic",
+   "playbook": "basic",
+   "summary": "Basic move. Roll + Danger, Afraid -2.",
+   "roll": "danger",
+   "penalty": "afraid",
+   "text": "When you directly engage a threat, roll + Danger. On a hit, trade blows. On a 10+, pick two. On a 7-9, pick one: resist or avoid their blows; take something from them; create an opportunity for your allies; impress, surprise, or frighten the opposition. Trading blows with an NPC threat: the GM marks one of the NPC's conditions and tells the PC to mark a condition (GM says which) or take a powerful blow. Trading blows with a PC threat: both take a powerful blow. Only triggers against something that is actually a threat."
+  },
+  {
+   "name": "Unleash your powers",
+   "category": "basic",
+   "playbook": "basic",
+   "summary": "Basic move. Roll + Freak, Hopeless -2.",
+   "roll": "freak",
+   "penalty": "hopeless",
+   "text": "When you unleash your powers to overcome an obstacle, reshape your environment, or extend your senses, roll + Freak. On a hit, you do it. On a 7-9, mark a condition or the GM will tell you how the effect is unstable or temporary. Not for ordinary use of powers: only for pushing them in difficult or uncertain situations."
+  },
+  {
+   "name": "Defend someone",
+   "category": "basic",
+   "playbook": "basic",
+   "summary": "Basic move. Roll + Savior, Insecure -2.",
+   "roll": "savior",
+   "penalty": "insecure",
+   "text": "When you defend someone or something from an immediate threat, roll + Savior. For NPC threats: on a hit, you keep them safe and choose one: add a Team to the pool; take Influence over someone you protect; clear a condition. On a 7-9, it costs you: expose yourself to danger or escalate the situation. For PC threats: on a hit, give them -2 to their roll. On a 7-9, you expose yourself to cost, retribution, or judgment. Not for keeping yourself safe."
+  },
+  {
+   "name": "Assess the situation",
+   "category": "basic",
+   "playbook": "basic",
+   "summary": "Basic move. Roll + Superior, Guilty -2.",
+   "roll": "superior",
+   "penalty": "guilty",
+   "text": "When you assess the situation, roll + Superior. On a 10+, ask two. On a 7-9, ask one. Take +1 while acting on the answers. What here can I use to ___? What here is the biggest threat? What here is in the greatest danger? Who here is most vulnerable to me? How could we best end this quickly?"
+  },
+  {
+   "name": "Provoke someone",
+   "category": "basic",
+   "playbook": "basic",
+   "summary": "Basic move. Roll + Superior, Guilty -2.",
+   "roll": "superior",
+   "penalty": "guilty",
+   "text": "When you provoke someone susceptible to your words, say what you're trying to get them to do and roll + Superior. For NPCs: on a 10+, they rise to the bait and do what you want. On a 7-9, they can instead choose one: they stumble (you take +1 forward against them); they err (you gain a critical opportunity); they overreact (you gain Influence over them). For PCs: on a 10+, both. On a 7-9, choose one: if they do it, add a Team to the pool; if they don't do it, they mark a condition. Anyone you have Influence over is susceptible."
+  },
+  {
+   "name": "Comfort or support someone",
+   "category": "basic",
+   "playbook": "basic",
+   "summary": "Basic move. Roll + Mundane, Angry -2.",
+   "roll": "mundane",
+   "penalty": "angry",
+   "text": "When you comfort or support someone, roll + Mundane. On a hit, they hear you: they mark potential, clear a condition, or shift Labels if they open up to you. On a 10+, you can also add a Team to the pool or clear a condition yourself. PCs choose whether to open up; NPCs with conditions act to clear them, otherwise the GM decides. Needs genuine emotional support, not a pat on the back."
+  },
+  {
+   "name": "Pierce the mask",
+   "category": "basic",
+   "playbook": "basic",
+   "summary": "Basic move. Roll + Mundane, Angry -2.",
+   "roll": "mundane",
+   "penalty": "angry",
+   "text": "When you pierce someone's mask to see the person beneath, roll + Mundane. On a 10+, ask three. On a 7-9, ask one. What do you intend to do? What are you really planning? How could I get your character to ___? What do you want me to do? How could I gain Influence over you? Answers must be honest."
+  },
+  {
+   "name": "Take a powerful blow",
+   "category": "basic",
+   "playbook": "basic",
+   "summary": "Basic move. Roll + conditions marked, inverted: a miss is best.",
+   "roll": "conditions",
+   "inverted": true,
+   "text": "When you take a powerful blow, roll + conditions marked. On a 10+, choose one: you must remove yourself from the situation (flee, pass out, etc.); you lose control of yourself or your powers in a terrible way; two options from the 7-9 list. On a 7-9, choose one: you lash out verbally (provoke a teammate to foolhardy action or take advantage of your Influence to inflict a condition); you give ground (your opposition gets an opportunity); you struggle past the pain (mark two conditions). On a miss, you stand strong. Mark potential as normal, and say how you weather the blow. Only when the GM calls for it."
+  },
+  {
+   "name": "Reject someone's Influence",
+   "category": "basic",
+   "playbook": "basic",
+   "summary": "Basic move. Roll with no Label, Insecure -2.",
+   "roll": "flat",
+   "penalty": "insecure",
+   "text": "When you reject someone's Influence, roll (+1 if you have Influence over them). On a hit, you hold to yourself and tune them out. On a 10+, choose two. On a 7-9, choose one: clear a condition or mark potential by immediately acting to prove them wrong; shift one Label up and one Label down, your choice; cancel their Influence and take +1 forward against them. On a miss, their words hit you hard. Mark a condition, and the GM adjusts your Labels."
+  },
+  {
+   "name": "Take advantage of Influence",
+   "category": "basic",
+   "playbook": "basic",
+   "summary": "Basic move. No roll.",
+   "roll": null,
+   "text": "When you take advantage of your Influence over someone, surrender the Influence you hold over them to choose one: give them -2 on a move they just made (after the roll); inflict a condition on them (you pick which); take an additional +1 on a move targeting them (after the roll)."
+  },
+  {
+   "name": "Act selfishly",
+   "category": "team",
+   "playbook": "team",
+   "summary": "Team move. No roll.",
+   "roll": null,
+   "text": "When you act selfishly, say how your actions ignore or insult your teammates, remove one Team from the pool, and shift one Label up and one Label down, your choice. You can use this option after rolling to alter the Label you're rolling with."
+  },
+  {
+   "name": "Enter battle as a team",
+   "category": "team",
+   "playbook": "team",
+   "summary": "Team move. No roll.",
+   "roll": null,
+   "text": "When you enter battle against a dangerous foe as a team, add two to the Team pool. If the leader has Influence over every teammate, add another Team. If everyone has the same purpose in the fight, add another Team. If any team member mistrusts the leader or the team, remove a Team. If your team is ill-prepared or off-balance, remove a Team. The leader can mark a condition to avoid removing a Team. Not when someone is alone, or the foe isn't dangerous."
+  },
+  {
+   "name": "Help a teammate",
+   "category": "team",
+   "playbook": "team",
+   "summary": "Team move. No roll.",
+   "roll": null,
+   "text": "Anyone on the team can spend a Team out of the pool to give a teammate +1 on a move, after the roll, if they can actually help in the fiction. Several teammates can spend on one roll, but each only one Team per roll."
+  },
+  {
+   "name": "Start of session",
+   "category": "session",
+   "playbook": "session",
+   "summary": "Session move. No roll.",
+   "roll": null,
+   "text": "At the start of every session, the GM adds one Team to the pool."
+  },
+  {
+   "name": "End of session",
+   "category": "session",
+   "playbook": "session",
+   "summary": "Session move. No roll.",
+   "roll": null,
+   "text": "At the end of every session, each player chooses one: Grow closer to the team (explain who made you feel welcome; give Influence to that character and clear a condition or mark potential). Grow into your own image of yourself (explain how you see yourself and why; shift one Label up and another down). Grow away from the team (explain why you feel detached; take Influence over you away from another character)."
+  },
+  {
+   "name": "When time passes",
+   "category": "session",
+   "playbook": "session",
+   "summary": "Session move. No roll.",
+   "roll": null,
+   "text": "Whenever time passes, the GM empties the Team pool and restores it to one Team."
+  },
+  {
+   "name": "Wield your powers",
+   "category": "adult",
+   "playbook": "adult",
+   "summary": "Adult move. Roll + Freak.",
+   "roll": "freak",
+   "text": "When you wield your powers with precision or grace, roll + Freak. On a hit, choose one. On a 10+, choose two: take hold of something vulnerable to you; create something useful from your environment; neutralize an opponent or threat, at least for now."
+  },
+  {
+   "name": "Overwhelm a vulnerable foe",
+   "category": "adult",
+   "playbook": "adult",
+   "summary": "Adult move. Roll + Danger.",
+   "roll": "danger",
+   "text": "When you overwhelm a vulnerable foe, roll + Danger. On a hit, the fight's over. They're done. On a 10+, choose one. On a 7-9, choose two: you take a powerful blow in turn; you hurt your foe more than you intended; you cause serious collateral damage."
+  },
+  {
+   "name": "Persuade with best interests",
+   "category": "adult",
+   "playbook": "adult",
+   "summary": "Adult move. Roll + Superior.",
+   "roll": "superior",
+   "text": "When you persuade someone with their best interests, roll + Superior. If they're an NPC, on a 10+ they buy it and act accordingly. On a 7-9, they need concrete assurance right now. If they're a PC, on a hit, they can mark potential or shift their own Labels if they do what you want. On a 10+, take Influence over them as well."
+  },
+  {
+   "name": "Empathize",
+   "category": "adult",
+   "playbook": "adult",
+   "summary": "Adult move. Roll + Mundane.",
+   "roll": "mundane",
+   "text": "When you openly empathize with someone, roll + Mundane. On a hit, they must reveal a vulnerability or mark a condition. On a 10+, take Influence over them as well."
+  },
+  {
+   "name": "Stand up for something",
+   "category": "adult",
+   "playbook": "adult",
+   "summary": "Adult move. Roll + Savior.",
+   "roll": "savior",
+   "text": "When you stand up for something, roll + Savior. On a 10+, choose two. On a 7-9, choose one: listeners can't keep doing what they're doing; listeners can't flee without addressing you; listeners can't attack you without losing status or position."
+  },
+  {
+   "name": "Straight. Up. Creepin'.",
+   "category": "beacon",
+   "playbook": "Beacon",
+   "summary": "Beacon move. Roll + Mundane.",
+   "roll": "mundane",
+   "text": "When you scope out a person or place, roll + Mundane. On a 10+, ask two. On a 7-9, ask one: what's my best way in/out? what happened here recently? what here is worth grabbing? who or what here is not what they seem? whose place is this? On a miss, you find yourself in over your head. The GM will tell you why this is a bad spot."
+  },
+  {
+   "name": "Won't let you down",
+   "category": "beacon",
+   "playbook": "Beacon",
+   "summary": "Beacon move. No roll.",
+   "roll": null,
+   "text": "When you help a teammate, you can spend 2 out of the Team pool to add +2 to their roll."
+  },
+  {
+   "name": "Pretty much a superhero",
+   "category": "beacon",
+   "playbook": "Beacon",
+   "summary": "Beacon move. Roll + Savior.",
+   "roll": "savior",
+   "text": "When you bring up your superhero name to someone important (your call) for the first time, roll + Savior. On a hit, they've heard of you; say which of your exploits they've heard about and which Label they think applies. On a 7-9, the GM will tell you something else they've heard, and pick a second Label they assign to you. On a miss, they don't take you seriously or mistrust you moving forward."
+  },
+  {
+   "name": "No powers and not nearly enough training",
+   "category": "beacon",
+   "playbook": "Beacon",
+   "summary": "Beacon move. Roll + Mundane.",
+   "roll": "mundane",
+   "text": "You're always picking up new gear. Whenever you pick up a new piece of gear, you can write it in as a new ability if this line is empty. The first time you use each piece of gear to directly engage a threat, unleash your powers, or defend someone, you can roll + Mundane instead of the normal Label."
+  },
+  {
+   "name": "C'mon, Lucky",
+   "category": "beacon",
+   "playbook": "Beacon",
+   "summary": "Beacon move. No roll.",
+   "roll": null,
+   "text": "You have a pet, a smaller companion that helps you out. Choose three basic moves and tell the GM how it helps you with those moves. Whenever your pet could help you, take +1 to that move. If your pet ever gets hurt, treat it as taking a powerful blow."
+  },
+  {
+   "name": "Suck it, Domitian",
+   "category": "beacon",
+   "playbook": "Beacon",
+   "summary": "Beacon move. Roll + Savior, as Directly engage a threat.",
+   "roll": "savior",
+   "uses": "Directly engage a threat",
+   "text": "When you stand strong while dramatically under fire, roll + Savior instead of + Danger to directly engage a threat."
+  },
+  {
+   "name": "Beacon: triumphant celebration",
+   "category": "beacon",
+   "playbook": "Beacon",
+   "summary": "Beacon move. No roll.",
+   "roll": null,
+   "text": "When you share a triumphant celebration with someone, tell them how they're awesome and add a Team to the pool. If they tell you how you're awesome in return, add another Team to the pool."
+  },
+  {
+   "name": "Beacon: vulnerability or weakness",
+   "category": "beacon",
+   "playbook": "Beacon",
+   "summary": "Beacon move. No roll.",
+   "roll": null,
+   "text": "When you share a vulnerability or weakness with someone, ask them to confirm or deny that you should be here. If they confirm it, mark potential and give them Influence over you. If they deny it, mark Angry and shift one Label up and one Label down, your choice."
+  },
+  {
+   "name": "Thick and thin skinned",
+   "category": "bull",
+   "playbook": "Bull",
+   "summary": "Bull move. No roll.",
+   "roll": null,
+   "text": "Whenever you have Angry marked, take +1 ongoing to unleash your powers."
+  },
+  {
+   "name": "You've got a head you don't need",
+   "category": "bull",
+   "playbook": "Bull",
+   "summary": "Bull move. Roll + Danger, as Provoke someone.",
+   "roll": "danger",
+   "uses": "Provoke someone",
+   "text": "When you provoke someone with obvious threats and shows of force, roll + Danger instead of + Superior."
+  },
+  {
+   "name": "Punch everyone",
+   "category": "bull",
+   "playbook": "Bull",
+   "summary": "Bull move. No roll.",
+   "roll": null,
+   "text": "Whenever you charge into a fight without hedging your bets, you can shift your Danger up and any other Label down."
+  },
+  {
+   "name": "There when it matters",
+   "category": "bull",
+   "playbook": "Bull",
+   "summary": "Bull move. No roll.",
+   "roll": null,
+   "text": "When you defend someone, on a hit you can hold 1 instead of choosing one from the list. Spend your hold when they are in danger later to arrive on the scene ready to help."
+  },
+  {
+   "name": "In a china shop",
+   "category": "bull",
+   "playbook": "Bull",
+   "summary": "Bull move. No roll.",
+   "roll": null,
+   "text": "When you directly engage a threat, you can cause significant collateral damage to your environment to choose an additional option, even on a miss."
+  },
+  {
+   "name": "Physics? What physics?",
+   "category": "bull",
+   "playbook": "Bull",
+   "summary": "Bull move. Roll + Danger, as Unleash your powers.",
+   "roll": "danger",
+   "uses": "Unleash your powers",
+   "text": "When you unleash your powers to barrel through an insurmountable barrier, roll + Danger instead of + Freak."
+  },
+  {
+   "name": "The Bull's Heart",
+   "category": "bull",
+   "playbook": "Bull",
+   "summary": "Bull move. No roll.",
+   "roll": null,
+   "text": "You always have exactly one love and one rival. You can change your love or rival at any time; give the new subject of your affections or disdain Influence over you. Take +1 ongoing to any action that impresses your love or frustrates your rival."
+  },
+  {
+   "name": "Defender",
+   "category": "bull",
+   "playbook": "Bull",
+   "summary": "Bull move. Roll + Danger, as Defend someone.",
+   "roll": "danger",
+   "uses": "Defend someone",
+   "text": "Bull's Heart role. When you leap to defend your love or rival in battle, roll + Danger instead of + Savior to defend them."
+  },
+  {
+   "name": "Friend",
+   "category": "bull",
+   "playbook": "Bull",
+   "summary": "Bull move. No roll.",
+   "roll": null,
+   "text": "Bull's Heart role. When you comfort or support your love or rival, mark potential on a hit. When your love or rival comforts or supports you, mark potential when they roll a hit."
+  },
+  {
+   "name": "Listener",
+   "category": "bull",
+   "playbook": "Bull",
+   "summary": "Bull move. No roll.",
+   "roll": null,
+   "text": "Bull's Heart role. When you pierce the mask of your love or rival, you can always let them ask you a question to ask them an additional question in turn, even on a miss. These additional questions do not have to be on the list."
+  },
+  {
+   "name": "Enabler",
+   "category": "bull",
+   "playbook": "Bull",
+   "summary": "Bull move. Roll + Danger, as Provoke someone.",
+   "roll": "danger",
+   "uses": "Provoke someone",
+   "text": "Bull's Heart role. When you provoke your love or rival, roll + Danger if you are trying to provoke them to rash or poorly thought out action."
+  },
+  {
+   "name": "Bull: triumphant celebration",
+   "category": "bull",
+   "playbook": "Bull",
+   "summary": "Bull move. No roll.",
+   "roll": null,
+   "text": "When you share a triumphant celebration with someone, make them your love or rival immediately to mark potential. If they are already your love or rival, take Influence over them and mark potential."
+  },
+  {
+   "name": "Bull: vulnerability or weakness",
+   "category": "bull",
+   "playbook": "Bull",
+   "summary": "Bull move. No roll.",
+   "roll": null,
+   "text": "When you share a vulnerability or weakness with someone, give them Influence and hold 2. Spend that hold to help them as if it were Team in the pool."
+  },
+  {
+   "name": "Mary Contrary",
+   "category": "delinquent",
+   "playbook": "Delinquent",
+   "summary": "Delinquent move. Roll + Superior.",
+   "roll": "superior",
+   "text": "When someone tries to pierce your mask, comfort or support you, or provoke you, you can interfere. Roll + Superior. On a hit, they take a -2 on their roll. On a 10+, you also take Influence over them or clear a condition. On a miss, they get a 10+ no matter what they rolled and you mark a condition of their choice."
+  },
+  {
+   "name": "I don't care what you think!",
+   "category": "delinquent",
+   "playbook": "Delinquent",
+   "summary": "Delinquent move. No roll.",
+   "roll": null,
+   "text": "Whenever you reject others' Influence, add +2 to your roll."
+  },
+  {
+   "name": "Team? What team?",
+   "category": "delinquent",
+   "playbook": "Delinquent",
+   "summary": "Delinquent move. No roll.",
+   "roll": null,
+   "text": "When you use Team selfishly, clear a condition or mark potential. The first time in a session that you use Team to help a teammate, take +1 forward."
+  },
+  {
+   "name": "Criminal mind",
+   "category": "delinquent",
+   "playbook": "Delinquent",
+   "summary": "Delinquent move. No roll.",
+   "roll": null,
+   "text": "When you assess the situation, you can always ask one of the following questions, even on a miss: what here is useful or valuable to me? how could I best infuriate or provoke ___? what's the best way in/way past?"
+  },
+  {
+   "name": "Troublemaker",
+   "category": "delinquent",
+   "playbook": "Delinquent",
+   "summary": "Delinquent move. No roll.",
+   "roll": null,
+   "text": "When you help a teammate through destructive, criminal, or rule-breaking actions, you can give them a +2 instead of a +1 when you spend a Team from the pool."
+  },
+  {
+   "name": "Are you watching closely?",
+   "category": "delinquent",
+   "playbook": "Delinquent",
+   "summary": "Delinquent move. Roll + Superior.",
+   "roll": "superior",
+   "text": "When you mislead, distract, or trick someone, roll + Superior. On a hit, they are fooled, at least for a moment. On a 10+, choose three. On a 7-9, choose two: you get an opportunity; you expose a weakness or flaw; you confuse them for some time; you avoid further entanglement. On a miss, you're hopelessly embroiled in it and under pressure; mark a condition."
+  },
+  {
+   "name": "Delinquent: triumphant celebration",
+   "category": "delinquent",
+   "playbook": "Delinquent",
+   "summary": "Delinquent move. No roll.",
+   "roll": null,
+   "text": "When you share a triumphant celebration with someone, ask them if they think you're cool. If they say yes, give them Influence and take Influence over them. If they say no, mark a condition or spurn them immediately. If they're a teammate, then either way, add a Team to the pool."
+  },
+  {
+   "name": "Delinquent: vulnerability or weakness",
+   "category": "delinquent",
+   "playbook": "Delinquent",
+   "summary": "Delinquent move. No roll.",
+   "roll": null,
+   "text": "When you share a vulnerability or weakness with someone, give them Influence over you, and ask them who they'd like you to be. Mark potential if you show them that person. If they're a teammate, add a Team to the pool no matter what."
+  },
+  {
+   "name": "Doom",
+   "category": "doomed",
+   "playbook": "Doomed",
+   "summary": "Doomed move. No roll.",
+   "roll": null,
+   "text": "Choose two things that bring your doom closer: overexerting yourself, facing danger alone, showing mercy, injuring innocents, frightening loved ones, talking about it openly. Whenever you bring your doom closer, mark one box on your doom track (5 boxes). When your doom track fills, clear it and take one of your doomsigns. Once you have all five doomsigns above the line, you must take 'Your doom arrives' the next time the track fills."
+  },
+  {
+   "name": "Nemesis",
+   "category": "doomed",
+   "playbook": "Doomed",
+   "summary": "Doomed move. No roll.",
+   "roll": null,
+   "text": "At the end of every session, answer: did you make progress on defeating your nemesis? If yes, mark potential. If no, mark your doom track."
+  },
+  {
+   "name": "Dark Visions",
+   "category": "doomed",
+   "playbook": "Doomed",
+   "summary": "Doomed move. No roll.",
+   "roll": null,
+   "text": "Doomsign. Mark your doom track to have a vision about the situation at hand. After the vision, ask the GM a question; they will answer it honestly."
+  },
+  {
+   "name": "Infinite Powers",
+   "category": "doomed",
+   "playbook": "Doomed",
+   "summary": "Doomed move. No roll.",
+   "roll": null,
+   "text": "Doomsign. Mark your doom track to use an ability from any playbook, one time."
+  },
+  {
+   "name": "Burning Bright",
+   "category": "doomed",
+   "playbook": "Doomed",
+   "summary": "Doomed move. No roll.",
+   "roll": null,
+   "text": "Doomsign. Mark your doom track to ignore one of the GM's stated requirements when you call upon the resources of your sanctuary."
+  },
+  {
+   "name": "Bolstered",
+   "category": "doomed",
+   "playbook": "Doomed",
+   "summary": "Doomed move. No roll.",
+   "roll": null,
+   "text": "Doomsign. Mark your doom track to use an Adult Move one time."
+  },
+  {
+   "name": "Portal",
+   "category": "doomed",
+   "playbook": "Doomed",
+   "summary": "Doomed move. No roll.",
+   "roll": null,
+   "text": "Doomsign. Mark your doom track to appear in a scene with anyone you want."
+  },
+  {
+   "name": "Sanctuary",
+   "category": "doomed",
+   "playbook": "Doomed",
+   "summary": "Doomed move. No roll.",
+   "roll": null,
+   "text": "When you call upon the resources of your sanctuary to solve a problem, say what you want to do. The GM gives you one to four conditions to fulfil: first, you must ___; you'll need help from ___; you and your team will risk danger from ___; the best you can do is a lesser version, unreliable and limited; you'll need to mark one box on your doom track; you'll have to obtain ___."
+  },
+  {
+   "name": "Doomed: triumphant celebration",
+   "category": "doomed",
+   "playbook": "Doomed",
+   "summary": "Doomed move. No roll.",
+   "roll": null,
+   "text": "When you share a triumphant celebration with someone, give them Influence over you and spend a Team from the pool to clear one box on your doom track."
+  },
+  {
+   "name": "Doomed: vulnerability or weakness",
+   "category": "doomed",
+   "playbook": "Doomed",
+   "summary": "Doomed move. No roll.",
+   "roll": null,
+   "text": "When you share a vulnerability or weakness with someone, give them Influence over you and ask if they honestly think there's hope for you. If they say yes, mark potential or clear one box of your doom track. If they say no, mark a condition or mark your doom track."
+  },
+  {
+   "name": "The Mask",
+   "category": "janus",
+   "playbook": "Janus",
+   "summary": "Janus move. No roll.",
+   "roll": null,
+   "text": "You wear a mask and hide your real identity. Choose the Label you try to embody while wearing your mask: Freak, Danger, Savior or Superior. Once per session, you can affirm either your heroic or secret identity to switch your Mundane with your mask's Label. When you reveal your secret identity to someone who didn't know it already, mark potential."
+  },
+  {
+   "name": "Game face",
+   "category": "janus",
+   "playbook": "Janus",
+   "summary": "Janus move. No roll.",
+   "roll": null,
+   "text": "When you commit yourself to save someone or defeat a terrible enemy, mark a condition and take +1 ongoing to all rolls in direct pursuit of that goal. At the end of any scene in which you don't make progress towards that goal, mark a condition. When you fulfill your goal, mark potential."
+  },
+  {
+   "name": "I am what you see",
+   "category": "janus",
+   "playbook": "Janus",
+   "summary": "Janus move. No roll.",
+   "roll": null,
+   "text": "When you spend time talking to someone about your identity, you can ask them which Label they want to impose on you; their player will tell you honestly. If you accept what they tell you, take +1 forward and either mark potential or clear a condition."
+  },
+  {
+   "name": "Mild-mannered",
+   "category": "janus",
+   "playbook": "Janus",
+   "summary": "Janus move. Roll + Mundane.",
+   "roll": "mundane",
+   "text": "When you try to use your civilian identity to deceive, trick, or slip past someone, roll + Mundane. On a hit they buy your facade. On a 7-9, choose one: you're still under observation; you leave something incriminating behind; you're forced to make a fool of yourself to sell it. On a miss, one of your civilian obligations rears its ugly head."
+  },
+  {
+   "name": "I'll save you!",
+   "category": "janus",
+   "playbook": "Janus",
+   "summary": "Janus move. No roll.",
+   "roll": null,
+   "text": "You're willing to pay high costs to keep your loved ones safe. Reveal your secret identity to someone watching or mark a condition to defend a loved one as if you rolled a 12+."
+  },
+  {
+   "name": "Dangerous web",
+   "category": "janus",
+   "playbook": "Janus",
+   "summary": "Janus move. Roll + the mask's Label.",
+   "roll": "mask",
+   "text": "When you reveal a trap you've left for someone using your powers, roll + your mask's Label. On a hit, your opponent trips into it, and you get an opening or opportunity against them. On a 10+, take +1 forward to pursuing it. On a miss, the trap inadvertently leads to a dangerous escalation."
+  },
+  {
+   "name": "Secret Identity",
+   "category": "janus",
+   "playbook": "Janus",
+   "summary": "Janus move. Roll + Mundane.",
+   "roll": "mundane",
+   "text": "When time passes, roll + Mundane to see how you're managing your obligations. On a hit, things are going pretty well: you have an opportunity or advantage thanks to one of your obligations. On a 7-9, you've lapsed on one obligation, your choice. On a miss, you haven't given your normal life anywhere near the attention it deserves; the GM chooses two obligations that are going to bite you."
+  },
+  {
+   "name": "Janus: triumphant celebration",
+   "category": "janus",
+   "playbook": "Janus",
+   "summary": "Janus move. No roll.",
+   "roll": null,
+   "text": "When you share a triumphant celebration with someone, ask them if they see you as the person wearing the mask or the person underneath. If the former, mark potential and clear a condition. If the latter, take Influence over them if you reveal yourself."
+  },
+  {
+   "name": "Janus: vulnerability or weakness",
+   "category": "janus",
+   "playbook": "Janus",
+   "summary": "Janus move. No roll.",
+   "roll": null,
+   "text": "When you share a vulnerability or weakness with someone, tell them a secret about who you really are. Give them Influence, and shift your Mundane up and your mask's Label down."
+  },
+  {
+   "name": "Fight the good fight",
+   "category": "legacy",
+   "playbook": "Legacy",
+   "summary": "Legacy move. Roll + Savior, as Directly engage a threat.",
+   "roll": "savior",
+   "uses": "Directly engage a threat",
+   "text": "When you pull your punches while directly engaging a threat, you can roll + Savior instead of + Danger. If you do, you cannot choose to impress, surprise, or frighten your foe."
+  },
+  {
+   "name": "I know what I am",
+   "category": "legacy",
+   "playbook": "Legacy",
+   "summary": "Legacy move. No roll.",
+   "roll": null,
+   "text": "Once per scene, when you defend a teammate you can shift Savior up and another Label down in addition to any other benefits from the move, even on a miss. If you do, add 1 Team to the pool."
+  },
+  {
+   "name": "Words of the past",
+   "category": "legacy",
+   "playbook": "Legacy",
+   "summary": "Legacy move. No roll.",
+   "roll": null,
+   "text": "When you seek the guidance of one of your elders or a member of your legacy, tell them a problem you face, and ask them a question about the problem. They will answer it honestly, and tell you what to do. Take +1 ongoing if you listen. If you go your own way, mark potential."
+  },
+  {
+   "name": "The legacy matters",
+   "category": "legacy",
+   "playbook": "Legacy",
+   "summary": "Legacy move. No roll.",
+   "roll": null,
+   "text": "When you take Influence over someone from your legacy (or give them Influence over you), mark potential and take +1 forward. When someone from your legacy causes your Labels to shift, mark potential and take +1 forward."
+  },
+  {
+   "name": "Never give up, never surrender",
+   "category": "legacy",
+   "playbook": "Legacy",
+   "summary": "Legacy move. Roll + Savior.",
+   "roll": "savior",
+   "text": "When you take a powerful blow from someone with far greater power than you, use this move instead of the basic move. Roll + Savior. On a hit, you stand strong and choose one. On a 7-9, mark a condition: you get an opportunity or opening against your attacker; you rally from the hit, and it inspires the team (add 1 Team to the pool); you keep your attacker's attention. On a miss, you go down hard but leave your opponent off balance and vulnerable."
+  },
+  {
+   "name": "Symbol of authority",
+   "category": "legacy",
+   "playbook": "Legacy",
+   "summary": "Legacy move. Roll + Savior.",
+   "roll": "savior",
+   "text": "When you give an NPC an order based on authority they recognize, roll + Savior. On a hit, they choose one: do what you say; get out of your way; attack you at a disadvantage; freeze. On a 10+, you also take +1 forward against them. On a miss, they do as they please and you take -1 forward against them."
+  },
+  {
+   "name": "Legacy",
+   "category": "legacy",
+   "playbook": "Legacy",
+   "summary": "Legacy move. Roll + Savior.",
+   "roll": "savior",
+   "text": "Whenever time passes, roll + Savior to see how the members of your legacy feel about your recent exploits. Before rolling, the other players answer: have you upheld the traditions of your legacy? maintained its image? made the other members proud? Take -1 for each 'no'. On a hit, one of them offers meaningful encouragement, an opportunity, or an advantage. On a 7-9, another is upset with your recent actions and will make it known. On a miss, several members of your legacy will meddle with your life."
+  },
+  {
+   "name": "Legacy: triumphant celebration",
+   "category": "legacy",
+   "playbook": "Legacy",
+   "summary": "Legacy move. No roll.",
+   "roll": null,
+   "text": "When you share a triumphant celebration with someone, tell them whether you see them as an equal. If you do, give them Influence over you and mark potential. If you don't, shift Superior up and any other Label down."
+  },
+  {
+   "name": "Legacy: vulnerability or weakness",
+   "category": "legacy",
+   "playbook": "Legacy",
+   "summary": "Legacy move. No roll.",
+   "roll": null,
+   "text": "When you share a vulnerability or weakness with someone, tell them a secret about your legacy (including your own true feelings about it) to clear a condition and give them Influence over you."
+  },
+  {
+   "name": "Burn",
+   "category": "nova",
+   "playbook": "Nova",
+   "summary": "Nova move. Roll + conditions marked.",
+   "roll": "conditions",
+   "text": "When you charge up your powers, roll + conditions you currently have marked. On a hit, hold 3 burn. On a 7-9, mark a condition. On a miss, hold 2 burn and mark three conditions. Spend your burn on your flares. You lose all burn at the end of the scene."
+  },
+  {
+   "name": "Reality storm",
+   "category": "nova",
+   "playbook": "Nova",
+   "summary": "Nova move. Roll + Freak, as Directly engage a threat, 1 burn.",
+   "roll": "freak",
+   "uses": "Directly engage a threat",
+   "burn": 1,
+   "text": "Flare. Spend 1 burn to directly engage a threat using your powers, rolling + Freak instead of + Danger. If you do, you will cause unwanted collateral damage unless you spend another burn."
+  },
+  {
+   "name": "Shielding",
+   "category": "nova",
+   "playbook": "Nova",
+   "summary": "Nova move. Roll + Freak, as Defend someone, 1 burn.",
+   "roll": "freak",
+   "uses": "Defend someone",
+   "burn": 1,
+   "text": "Flare. Spend 1 burn to defend someone else from an immediate threat, rolling + Freak instead of + Savior."
+  },
+  {
+   "name": "Constructs",
+   "category": "nova",
+   "playbook": "Nova",
+   "summary": "Nova move. No roll, 1 burn.",
+   "roll": null,
+   "burn": 1,
+   "text": "Flare. Spend 1 burn to create any object with your powers, up to the size of a person. Spend an additional burn to animate it independently of yourself. The construct dissolves at the end of the scene."
+  },
+  {
+   "name": "Moat",
+   "category": "nova",
+   "playbook": "Nova",
+   "summary": "Nova move. No roll, 1 burn.",
+   "roll": null,
+   "burn": 1,
+   "text": "Flare. Spend 1 burn to create a barrier that will hold back threats as long as you keep your attention on it. The GM may call for another burn if the barrier is threatened by particularly powerful enemies."
+  },
+  {
+   "name": "Worship",
+   "category": "nova",
+   "playbook": "Nova",
+   "summary": "Nova move. No roll, 1 burn.",
+   "roll": null,
+   "burn": 1,
+   "text": "Flare. Spend 1 burn to awe an audience into silence, respect, and attention when you unleash your powers."
+  },
+  {
+   "name": "Move",
+   "category": "nova",
+   "playbook": "Nova",
+   "summary": "Nova move. No roll, 1 burn.",
+   "roll": null,
+   "burn": 1,
+   "text": "Flare. Spend 1 burn to move to any place you choose within the scene, breaking through or slipping past any barriers or restraints in your way. Spend a second burn to move to any place you've previously been."
+  },
+  {
+   "name": "Boost",
+   "category": "nova",
+   "playbook": "Nova",
+   "summary": "Nova move. No roll, 1 burn.",
+   "roll": null,
+   "burn": 1,
+   "text": "Flare. Spend 1 burn to supercharge a teammate's efforts with your powers, giving them a +1 bonus to their roll as if you had spent Team from the pool."
+  },
+  {
+   "name": "Overcharge",
+   "category": "nova",
+   "playbook": "Nova",
+   "summary": "Nova move. No roll, as Unleash your powers, 2 burn.",
+   "roll": null,
+   "uses": "Unleash your powers",
+   "burn": 2,
+   "text": "Flare. Spend 2 burn to take a 10+ when you unleash your powers (no roll)."
+  },
+  {
+   "name": "Elemental awareness",
+   "category": "nova",
+   "playbook": "Nova",
+   "summary": "Nova move. No roll, 1 burn.",
+   "roll": null,
+   "burn": 1,
+   "text": "Flare. Spend 1 burn and mark a condition to ask any one question about the world around you; the GM will answer honestly."
+  },
+  {
+   "name": "Snatch",
+   "category": "nova",
+   "playbook": "Nova",
+   "summary": "Nova move. No roll, 1 burn.",
+   "roll": null,
+   "burn": 1,
+   "text": "Flare. Spend 1 burn to use your powers to seize any one object up to the size of a person from someone within view."
+  },
+  {
+   "name": "Nova: triumphant celebration",
+   "category": "nova",
+   "playbook": "Nova",
+   "summary": "Nova move. No roll.",
+   "roll": null,
+   "text": "When you share a triumphant celebration with someone, ask them if there is any fear in their eyes when they look at you. If they say no, take +1 forward and mark potential. If they say yes, immediately shift your Danger up and Savior down."
+  },
+  {
+   "name": "Nova: vulnerability or weakness",
+   "category": "nova",
+   "playbook": "Nova",
+   "summary": "Nova move. No roll.",
+   "roll": null,
+   "text": "When you share a vulnerability or weakness with someone, tell them how they could stop you, if it came down to it. Give them Influence over you and clear a condition."
+  },
+  {
+   "name": "Belong in two worlds",
+   "category": "outsider",
+   "playbook": "Outsider",
+   "summary": "Outsider move. Roll + Superior.",
+   "roll": "superior",
+   "text": "Whenever you contact your people, roll + Superior. On a 10+, hold 3. On a 7-9, hold 2. On a miss, hold 1, but your people make an uncomfortable demand of you. Spend hold 1 for 1 to: receive alien technology that lets you use any ability from another playbook once; consult your people's knowledge to ask the GM a question about the current situation; clear a condition through the comfort of contact with your home."
+  },
+  {
+   "name": "Alien tech",
+   "category": "outsider",
+   "playbook": "Outsider",
+   "summary": "Outsider move. Roll + Freak.",
+   "roll": "freak",
+   "text": "When you alter a human device with your alien technology, roll + Freak. On a hit, you create a device that can do something impossible once and then fizzle. On a 10+, choose one: it works exceptionally well; you get an additional use out of it. On a miss, the device works, but it has a completely unintended side effect that the GM will reveal when you use it."
+  },
+  {
+   "name": "Alien ways",
+   "category": "outsider",
+   "playbook": "Outsider",
+   "summary": "Outsider move. No roll.",
+   "roll": null,
+   "text": "Whenever you openly disregard or undermine an important Earth custom in favor of one of your own people's customs, shift Superior up and any other Label down."
+  },
+  {
+   "name": "Kirby-craft",
+   "category": "outsider",
+   "playbook": "Outsider",
+   "summary": "Outsider move. Roll + Superior.",
+   "roll": "superior",
+   "text": "You have a vehicle from your home, with two strengths and two weaknesses. When you are flying your ship, you can use it to unleash your powers, directly engage a threat, or defend someone using Superior."
+  },
+  {
+   "name": "The best of them",
+   "category": "outsider",
+   "playbook": "Outsider",
+   "summary": "Outsider move. Roll + Freak, as Comfort or support someone.",
+   "roll": "freak",
+   "uses": "Comfort or support someone",
+   "text": "When you comfort or support someone by telling them how they exemplify the best parts of Earth, roll + Freak instead of + Mundane."
+  },
+  {
+   "name": "Not so different after all",
+   "category": "outsider",
+   "playbook": "Outsider",
+   "summary": "Outsider move. Roll + Freak.",
+   "roll": "freak",
+   "text": "When you talk about your home, roll + Freak. On a 10+, choose two. On a 7-9, choose one. During the conversation, you: confess a flaw of your home (add 1 Team to the pool); mislead them about your home (take Influence over them); describe the glories of your home (clear a condition). On a miss, you inadvertently reveal more about yourself than you planned; tell them a secret or vulnerability you haven't shared with Earthlings before now."
+  },
+  {
+   "name": "Outsider: triumphant celebration",
+   "category": "outsider",
+   "playbook": "Outsider",
+   "summary": "Outsider move. No roll.",
+   "roll": null,
+   "text": "When you share a triumphant celebration with someone, take Influence over them if you show them meaningful affection, physical or emotional. They decide if it's meaningful."
+  },
+  {
+   "name": "Outsider: vulnerability or weakness",
+   "category": "outsider",
+   "playbook": "Outsider",
+   "summary": "Outsider move. No roll.",
+   "roll": null,
+   "text": "When you share a vulnerability or weakness with someone, they tell you what you should do to fit in more. Take +1 forward to do it, and mark potential if you do."
+  },
+  {
+   "name": "Been reading the files",
+   "category": "protege",
+   "playbook": "Protégé",
+   "summary": "Protégé move. Roll + Superior.",
+   "roll": "superior",
+   "text": "When you first encounter an important superpowered phenomenon (your call), roll + Superior. On a hit, tell the team one important detail you've learned from your studies. The GM will tell you what, if anything, seems different from what you remember. On a 10+, ask the GM a follow-up question; they will answer it honestly. On a miss, the situation is well outside your base of knowledge; the GM will tell you why."
+  },
+  {
+   "name": "Captain",
+   "category": "protege",
+   "playbook": "Protégé",
+   "summary": "Protégé move. No roll.",
+   "roll": null,
+   "text": "When you enter battle as a team, add an extra Team to the pool and carry +1 forward if you are the leader."
+  },
+  {
+   "name": "Venting frustration",
+   "category": "protege",
+   "playbook": "Protégé",
+   "summary": "Protégé move. Roll + the Label the mentor denies, as Directly engage a threat.",
+   "roll": "mentor_denies",
+   "uses": "Directly engage a threat",
+   "text": "When you directly engage while you are Angry, you can roll + the Label your mentor denies and clear Angry."
+  },
+  {
+   "name": "Fireside chat",
+   "category": "protege",
+   "playbook": "Protégé",
+   "summary": "Protégé move. Roll + the Label the mentor embodies.",
+   "roll": "mentor_embodies",
+   "text": "When you seek advice from your mentor, roll + the Label they embody. On a hit they will tell you what to do. On a 10+, mark potential if you follow their advice, and take +1 ongoing to follow through. On a 7-9, you get +1 forward to see it through if you do it their way. On a miss, they don't have time for you because something big has gone down; mark a condition, GM's choice."
+  },
+  {
+   "name": "Be mindful of your surroundings",
+   "category": "protege",
+   "playbook": "Protégé",
+   "summary": "Protégé move. No roll.",
+   "roll": null,
+   "text": "When you assess the situation before entering into a fight, you may ask one additional question, even on a miss."
+  },
+  {
+   "name": "Heroic tradition",
+   "category": "protege",
+   "playbook": "Protégé",
+   "summary": "Protégé move. Roll + the Label the mentor embodies, as Comfort or support someone.",
+   "roll": "mentor_embodies",
+   "uses": "Comfort or support someone",
+   "text": "When you give someone the advice that you think your mentor would give, you can roll + the Label your mentor embodies to comfort or support someone, instead of rolling + Mundane."
+  },
+  {
+   "name": "Protégé: triumphant celebration",
+   "category": "protege",
+   "playbook": "Protégé",
+   "summary": "Protégé move. No roll.",
+   "roll": null,
+   "text": "When you share a triumphant celebration with someone, ask them if you've been a good leader or effective teammate. If they say yes, your mentor loses Influence over you and you mark potential. If they say no, your mentor gains Influence over you, and you take +1 forward on using the Label your mentor embodies."
+  },
+  {
+   "name": "Protégé: vulnerability or weakness",
+   "category": "protege",
+   "playbook": "Protégé",
+   "summary": "Protégé move. No roll.",
+   "roll": null,
+   "text": "When you share a vulnerability or weakness with someone, tell them a secret about your mentor (including your feelings towards them). Give them Influence over you and add a Team to the pool."
+  },
+  {
+   "name": "I am not my body",
+   "category": "transformed",
+   "playbook": "Transformed",
+   "summary": "Transformed move. Roll + conditions marked, as Take a powerful blow, inverted: a miss is best.",
+   "roll": "conditions",
+   "uses": "Take a powerful blow",
+   "inverted": true,
+   "text": "When you take a powerful physical blow, you may roll as if you had two fewer conditions marked. If you do, on a 10+ you must choose to lose control of yourself in a terrible way."
+  },
+  {
+   "name": "Not human enough",
+   "category": "transformed",
+   "playbook": "Transformed",
+   "summary": "Transformed move. No roll.",
+   "roll": null,
+   "text": "When you directly engage a threat in a terrifying fashion, mark a condition to choose an additional option, even on a miss."
+  },
+  {
+   "name": "Unstoppable",
+   "category": "transformed",
+   "playbook": "Transformed",
+   "summary": "Transformed move. Roll + Danger.",
+   "roll": "danger",
+   "text": "When you smash your way through scenery to get to or away from something, roll + Danger. On a hit, the world breaks before you, and you get what you want. On a 7-9, choose one: mark a condition, leave something behind, or take something with you. On a miss, you smash through, but leave devastation in your wake or wind up somewhere worse, GM's choice."
+  },
+  {
+   "name": "Coming for you",
+   "category": "transformed",
+   "playbook": "Transformed",
+   "summary": "Transformed move. No roll.",
+   "roll": null,
+   "text": "When you mark a condition, take +1 forward against the person you most blame for causing it."
+  },
+  {
+   "name": "Wish I could be",
+   "category": "transformed",
+   "playbook": "Transformed",
+   "summary": "Transformed move. Roll + Freak, as Comfort or support someone.",
+   "roll": "freak",
+   "uses": "Comfort or support someone",
+   "text": "When you comfort or support someone, if you tell them what you most envy about them, you can roll + Freak instead of + Mundane."
+  },
+  {
+   "name": "Be the monster",
+   "category": "transformed",
+   "playbook": "Transformed",
+   "summary": "Transformed move. Roll + Freak.",
+   "roll": "freak",
+   "text": "When you frighten, intimidate, or cow others with your monstrous form, roll + Freak. On a hit, they are thrown off and make themselves vulnerable to you, or they flee. On a 10+, choose one. On a 7-9, choose two: you frighten others you had not intended to scare; you hurt someone or break something you shouldn't have; you feel like more of a monster afterward, mark a condition (GM's choice). On a miss, they react with violence, hatred, and paranoia, and you suffer the brunt of it."
+  },
+  {
+   "name": "Transformed: triumphant celebration",
+   "category": "transformed",
+   "playbook": "Transformed",
+   "summary": "Transformed move. No roll.",
+   "roll": null,
+   "text": "When you share a triumphant celebration with someone, clear one condition if they treat you like a perfectly normal person and mark potential if they praise your power or abilities."
+  },
+  {
+   "name": "Transformed: vulnerability or weakness",
+   "category": "transformed",
+   "playbook": "Transformed",
+   "summary": "Transformed move. No roll.",
+   "roll": null,
+   "text": "When you share a vulnerability or weakness with someone, ask them if they think you're losing or gaining humanity. If they say losing, mark a condition and mark potential. If they say gaining, clear a condition and shift Mundane up and any other Label down."
+  }
+ ]
+}

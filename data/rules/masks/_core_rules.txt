@@ -1,0 +1,124 @@
+## Masks: A New Generation — core rules
+Written from the Masks core book (2018). Full move text: lookup_move. Fuller explanations:
+query_rules.
+
+### Rolling
+- Roll only when a move is triggered by something done in the fiction. Fiction first: no
+  roll without an action, and no action that triggers a move without its roll.
+- Roll 2d6 + the Label (or + conditions marked for take a powerful blow and the Nova's
+  burn; reject Influence is a flat roll). 10+ strong hit, 7-9 weak hit, 6- miss.
+- The total modifier is never above +4 or below −3, whatever the bonuses and penalties.
+- Every miss marks potential (take a powerful blow too: a miss there is the best result).
+  On a miss the GM makes a move, hard or soft, that follows from the fiction.
+- +1 forward: +1 to the next roll it applies to. +1 ongoing: +1 to every such roll until
+  the stated end. Hold: spent one for one as the move says.
+
+### Labels
+- Danger, Freak, Savior, Superior, Mundane: how the hero sees themself. Each runs from −2 to
+  +3. A shift moves one Label up and another down.
+- If a shift would push a Label above +3 or below −2, nothing shifts at all: the hero marks
+  a condition, GM's choice.
+
+### Influence
+- Someone with Influence over a hero can tell them who they are or how the world works; the
+  hero accepts (Labels shift as the fiction says, and the GM says which before they choose)
+  or rejects their Influence.
+- Adult NPCs have Influence over the PCs by default and lose it if a PC rejects it. Young
+  NPCs only have it when a PC gives it.
+- Influence over someone: +1 to every move aimed at them; they are susceptible to provoke.
+- Gaining Influence you already have: over a PC, shift one of their Labels up and one down
+  at once (no rejecting); over an NPC, +1 forward against them.
+- Take advantage of Influence: surrender it to give them −2 on a move they just made, inflict
+  a condition (you pick), or take another +1 on a move against them (after the roll).
+- Reject Influence: flat roll (+1 if you hold Influence over them). 10+ choose two, 7-9 one:
+  clear a condition or mark potential by acting at once to prove them wrong; shift one Label
+  up and one down, your choice; cancel their Influence and take +1 forward against them.
+  Miss: mark a condition and the GM shifts the Labels as they said.
+
+### Conditions
+- Afraid −2 to directly engage. Angry −2 to comfort or support and pierce the mask. Guilty
+  −2 to provoke and assess. Hopeless −2 to unleash your powers. Insecure −2 to defend and
+  reject Influence.
+- "Mark a condition" is the hero's choice unless the GM names one. If all five are marked
+  and another must be marked, the hero is taken out (unconscious, flees) for the scene.
+- Clear by acting on it, at the end of that scene: Afraid run from something difficult;
+  Angry hurt someone or break something important; Guilty make a sacrifice to absolve the
+  guilt; Hopeless fling yourself into easy relief; Insecure take foolhardy action without
+  consulting the team. Also cleared by comfort or support, defend someone and playbook moves.
+
+### Team
+- Any teammate who can help in the fiction spends 1 Team from the pool for +1 to a
+  teammate's roll, after the roll; each teammate only one Team per roll.
+- Act selfishly: say how you ignore or insult the team, remove a Team, shift one Label up
+  and one down (can be done after rolling, to change the Label rolled).
+- Enter battle against a dangerous foe as a team: add 2. +1 if the leader has Influence over
+  every teammate; +1 if everyone has the same purpose; −1 if anyone mistrusts the leader or
+  team; −1 if ill-prepared or off-balance. The leader can mark a condition to avoid a −1.
+- Start of session: +1 Team. When time passes: empty the pool and set it to 1.
+
+### Basic moves (Label, condition that penalises it)
+- Directly engage a threat (+Danger, Afraid): hit = trade blows; 10+ pick two, 7-9 one:
+  resist or avoid their blows; take something; create an opportunity for allies; impress,
+  surprise or frighten. Trading blows with an NPC: the GM marks one of its conditions and the
+  hero marks a condition (GM says which) or takes a powerful blow. PC vs PC: both take a
+  powerful blow. Not triggered against something that isn't a threat (mooks).
+- Unleash your powers (+Freak, Hopeless): to overcome an obstacle, reshape the environment
+  or extend the senses. Hit: you do it. 7-9: mark a condition, or the effect is unstable or
+  temporary. Not every use of powers: only pushing them.
+- Defend someone (+Savior, Insecure): from an immediate threat. NPC threat: hit, keep them
+  safe and choose one (add a Team; take Influence over someone you protect; clear a
+  condition); 7-9 it costs you (expose yourself to danger or escalate). PC threat: hit, give
+  them −2; 7-9 you face cost, retribution or judgment.
+- Assess the situation (+Superior, Guilty): 10+ ask two, 7-9 one; +1 while acting on the
+  answers.
+- Provoke someone (+Superior, Guilty): someone susceptible; say what you want them to do.
+  NPC 10+ they do it; 7-9 they may instead stumble (+1 forward against them), err (a critical
+  opportunity) or overreact (you gain Influence). PC 10+ both, 7-9 one: if they do it add a
+  Team; if they don't, they mark a condition.
+- Comfort or support someone (+Mundane, Angry): hit, if they open up they mark potential,
+  clear a condition or shift Labels; 10+ you also add a Team or clear one of your conditions.
+  NPCs with conditions always open up to clear one.
+- Pierce the mask (+Mundane, Angry): 10+ ask three, 7-9 one; answers are honest.
+- Take a powerful blow (+conditions marked; inverted; only when the GM calls for it): 10+
+  choose one: remove yourself from the scene; lose control of yourself or your powers in a
+  terrible way; two from the 7-9 list. 7-9 choose one: lash out verbally (provoke a teammate
+  to foolhardy action, or use Influence to inflict a condition); give ground (the opposition
+  gets an opportunity); struggle past the pain (mark two conditions). Miss: you stand strong.
+
+### Potential and advancement
+- Five potential: clear the track and take an advance from the playbook's top list. The lower
+  list (adult moves, lock a Label, change playbooks, retire) opens after five top advances.
+
+### Session moves
+- End of session, each hero chooses one: grow closer to the team (who made you feel welcome:
+  give them Influence and clear a condition or mark potential); grow into your own image
+  (shift one Label up and one down); grow away from the team (take someone's Influence over
+  you away).
+
+### Playbook team moves
+- Every playbook has two: when you share a triumphant celebration with someone, and when you
+  share a vulnerability or weakness with someone. Pick the one person most shared with.
+
+### NPCs and villains
+- Only villains track conditions (one to five of them, chosen when made). A villain hit hard
+  marks a condition and at once makes a matching condition move. A villain who must mark a
+  condition and can't is defeated; villains may flee or give up long before that.
+- Condition moves. Afraid: hide, flee, lash out without thought, plead for mercy, throw up
+  walls. Angry: unthinking violence, break the environment, shut down talk, lash out at a
+  vulnerability, escalate dangerously. Guilty: seek forgiveness, sacrifice for redemption,
+  turn to the unthinkable, implicate others, reveal their drive. Hopeless: give up, burn down
+  the world, seek a light in the dark, undermine others' beliefs, veer to drastic action.
+  Insecure: double down, follow someone else's lead, doubt their allies, admit wrongdoing,
+  recede into the background.
+- Mooks are not threats: heroes toss them around without rolling directly engage. A group
+  that is a genuine threat can be written up as one villain.
+
+### GM moves
+- Make a move when there's a lull, when a player misses, or when the fiction hands you an
+  opening. Softer moves set up danger; harder moves change things at once.
+- Inflict a condition; take Influence over someone; bring them together; capture someone; put
+  innocents in danger; show the costs of collateral damage; reveal the future; announce
+  between-panel threats; make them pay a price for victory; turn their move back on them;
+  tell them the possible consequences and ask; tell them who they are or should be; bring an
+  NPC to rash decisions and hard conclusions; activate the downsides of their abilities and
+  relationships; make a playbook move; make a villain move. After every move: "What do you do?"

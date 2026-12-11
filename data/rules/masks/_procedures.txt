@@ -1,0 +1,55 @@
+## Procedures (Masks)
+From the Masks core book. A campaign or wiki rule for a specific situation overrides these.
+
+### When to roll
+- Only when a move triggers: someone does something in the fiction that matches a move's
+  trigger. Name the move before rolling. If nothing triggers a move, there is no roll; the
+  action simply happens, or the GM makes a move.
+- Using powers is not a roll. Unleash your powers is only for pushing them in difficult,
+  uncertain situations. Directly engage is only against a real threat, not mooks.
+- Take a powerful blow is never chosen by a player: the GM calls for it, usually from trading
+  blows, a big hit, or a devastating emotional truth.
+- A playbook move that rolls a basic move with another Label ("roll + Savior instead of
+  + Danger") is still that basic move: its condition penalty and options apply.
+
+### After a roll
+- Hit: the move says what happens; the player picks options where the move says so.
+- Miss: mark potential, then make a GM move that follows from the fiction (the move's own
+  miss text first, if it has one). A miss on comfort or support or any other move without
+  miss text works the same way.
+- Teammates may spend Team after the roll, one each, if they can help in the fiction.
+- Someone with Influence may take advantage of it after the roll (−2 to the move they just
+  made, or +1 to a move against them), surrendering the Influence.
+
+### Labels and Influence in play
+- When an NPC or PC with Influence tells a hero who they are, say which Labels would shift
+  and ask the player to accept or reject before shifting. Adults have Influence by default.
+- A shift past +3 or −2 doesn't happen: the hero marks a condition, GM's choice.
+- Track Influence both ways: who holds it over each hero, and who each hero holds it over.
+
+### Fights
+- When the heroes square off against a dangerous foe together, run enter battle as a team
+  first (Team +2 and the adjustments).
+- Villains mark a condition when hit hard and at once make a condition move. A villain who
+  can't mark another condition is defeated. Ordinary NPCs don't track conditions.
+- A hero who must mark a sixth condition is taken out for the scene.
+
+### Scenes and time
+- Conditions cleared by acting on them clear at the end of that scene. Nova burn is lost at
+  the end of the scene.
+- When time passes (a jump cut between scenes of play, not just hours): the Team pool resets
+  to 1, Janus rolls Secret Identity, Legacy rolls their legacy move, villains may clear
+  conditions.
+
+### Session start and end
+- Start: add 1 Team to the pool.
+- End: each hero, players and GM-run teammates alike, makes the end of session move (grow
+  closer, grow into your own image, or grow away). Doomed heroes answer the nemesis
+  question. Record the results.
+- Advancement: at five potential, clear the track and the hero takes an advance; the player
+  chooses (the GM chooses for GM-run teammates, in character).
+
+### Teammates run by the GM
+- They make moves and roll exactly like the player's hero, with their own Labels,
+  conditions and Influence. When one uses Influence on the player's hero, stop and say so
+  before applying it, so the player can accept or reject.
