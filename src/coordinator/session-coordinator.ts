@@ -81,6 +81,10 @@ interface SessionRuntime {
   pendingOperatorItems: PendingOperatorItem[];
   /** The adventure module text, cached for rules tools. */
   moduleText?: string;
+  /** A history summary running in the background after a turn. */
+  summaryInFlight?: Promise<void>;
+  /** A finished summary, applied at the start of the next turn. */
+  readySummary?: { replaced: LLMMessage[]; summary: string };
 }
 
 interface RulesRuntime {
@@ -1211,22 +1215,61 @@ export class SessionCoordinator {
     return idx;
   }
 
-  private async summariseHistoryIfNeeded(runtime: SessionRuntime): Promise<void> {
+  /**
+   * Starts summarising the older half of the history once it passes the window size.
+   * Runs in the background after a turn, while the players think, so the next turn does
+   * not wait for it. The finished summary is applied by applyReadySummary().
+   */
+  private startBackgroundSummary(runtime: SessionRuntime): void {
+    if (runtime.summaryInFlight || runtime.readySummary) return;
     const history = runtime.gmAgent.getHistory();
-    const windowSize = this.config.session.gmHistoryWindowSize;
-    if (history.length <= windowSize) return;
+    if (history.length <= this.config.session.gmHistoryWindowSize) return;
 
-    const desiredSplit = Math.floor(history.length / 2);
-    const splitIndex = this.safeSplitIndex(history, desiredSplit);
-
-    // No safe split point found — skip summarisation rather than corrupt the history.
+    // No safe split point found (0): skip rather than corrupt the history.
+    const splitIndex = this.safeSplitIndex(history, Math.floor(history.length / 2));
     if (splitIndex === 0) return;
 
-    const toSummarise = history.slice(0, splitIndex);
-    const remaining = history.slice(splitIndex);
+    const replaced = history.slice(0, splitIndex);
+    runtime.summaryInFlight = this.summariseMessages(runtime, replaced)
+      .then((summary) => {
+        if (summary) runtime.readySummary = { replaced, summary };
+      })
+      .catch((err) => {
+        // Keep the full history; it is tried again after the next turn.
+        console.error('[SessionCoordinator] History summarisation failed:', err);
+      })
+      .finally(() => {
+        runtime.summaryInFlight = undefined;
+      });
+  }
 
-    const summarisationHistory: LLMMessage[] = [
-      ...toSummarise,
+  /** Waits for a running summary, then swaps it in for the messages it covers. */
+  private async applyReadySummary(runtime: SessionRuntime): Promise<void> {
+    if (runtime.summaryInFlight) await runtime.summaryInFlight;
+    const ready = runtime.readySummary;
+    if (!ready) return;
+    runtime.readySummary = undefined;
+
+    // History only grows at the end, so the summarised messages must still lead it.
+    const history = runtime.gmAgent.getHistory();
+    const stillLeads = ready.replaced.every((m, i) => history[i] === m);
+    if (!stillLeads) {
+      logger.warn('[SessionCoordinator] history changed under the summary; discarding it');
+      return;
+    }
+    logger.info(
+      `[SessionCoordinator] summarised ${ready.replaced.length} messages into ${ready.summary.length} characters`,
+    );
+    const summaryMessage: LLMMessage = {
+      role: 'user',
+      content: `[Session Summary — earlier events]\n${ready.summary}`,
+    };
+    runtime.gmAgent.restoreHistory([summaryMessage, ...history.slice(ready.replaced.length)]);
+  }
+
+  private async summariseMessages(runtime: SessionRuntime, messages: LLMMessage[]): Promise<string> {
+    const request: LLMMessage[] = [
+      ...messages,
       {
         role: 'user',
         content: `You are acting as a continuity archivist. Produce a structured GM reference summary of everything that has been firmly established in the conversation above. Be precise and exhaustive — this summary will replace the raw history and must allow a GM to continue the session without any continuity errors.
@@ -1250,36 +1293,16 @@ Be factual and terse. Do not speculate or add flavour. State each fact once, and
 Do not restate rules, spell, monster or table text, even in short form: the GM looks those up again when needed, and a paraphrase becomes a wrong second copy. Record what happened ("Michael cast Sleep; the ogre fell asleep") and the GM's own rulings on situations the rules leave open ("fighting blind: -4 to hit"), not what a rule or spell says.`,
       },
     ];
-
-    runtime.gmAgent.restoreHistory(summarisationHistory);
-    let summary = '';
-    try {
-      const response = await runtime.gmAgent.think([]);
-      const text = typeof response.content === 'string' ? response.content : '';
-      if (response.stopReason === 'end_turn') {
-        summary = text.trim();
-      } else {
-        logger.warn(`[SessionCoordinator] history summary incomplete (stopReason=${response.stopReason})`);
-      }
-    } catch (err) {
-      console.error('[SessionCoordinator] History summarisation failed:', err);
+    // Over a copy, so the live history keeps growing untouched. The leading messages match
+    // the live prompt, so the cached prefix is reused.
+    const response = await runtime.gmAgent.thinkOver(request, []);
+    const text = typeof response.content === 'string' ? response.content : '';
+    if (response.stopReason !== 'end_turn') {
+      // A partial summary would erase events.
+      logger.warn(`[SessionCoordinator] history summary incomplete (stopReason=${response.stopReason})`);
+      return '';
     }
-
-    // A partial or empty summary would erase events. Keep the history and try again next turn.
-    if (!summary) {
-      logger.warn('[SessionCoordinator] keeping full history; summary not applied');
-      runtime.gmAgent.restoreHistory(history);
-      return;
-    }
-    logger.info(
-      `[SessionCoordinator] summarised ${toSummarise.length} messages into ${summary.length} characters`,
-    );
-
-    const summaryMessage: LLMMessage = {
-      role: 'user',
-      content: `[Session Summary — earlier events]\n${summary}`,
-    };
-    runtime.gmAgent.restoreHistory([summaryMessage, ...remaining]);
+    return text.trim();
   }
 
   // ── Session State Builder ────────────────────────────────────────────────
@@ -1611,7 +1634,7 @@ Do not restate rules, spell, monster or table text, even in short form: the GM l
 
     logger.info(`[Coordinator] submitTurn sessionId=${sessionId} turn=${runtime.turnCount + 1} input="${input.slice(0, 80)}${input.length > 80 ? '…' : ''}"`);
 
-    await this.summariseHistoryIfNeeded(runtime);
+    await this.applyReadySummary(runtime);
 
     const turnId = crypto.randomUUID();
     const turnStartedAt = new Date().toISOString();
@@ -1648,6 +1671,9 @@ Do not restate rules, spell, monster or table text, even in short form: the GM l
     }
 
     this.sessionRepo.saveState(sessionId, this.buildSessionState(runtime));
+
+    // Summarise in the background while the players decide what to do next.
+    this.startBackgroundSummary(runtime);
 
     logger.info(`[Coordinator] turn complete sessionId=${sessionId} turn=${runtime.turnCount}`);
     return { turnId, sessionId, turnNumber: runtime.turnCount };

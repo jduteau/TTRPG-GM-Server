@@ -702,7 +702,11 @@ End each turn with a clear scene description and await player input.
 
 #### Conversation History
 
-Sliding window: keep last N turns verbatim (configurable: `session.gmHistoryWindowSize`, default 20). When exceeded, summarise oldest via lightweight LLM call (*"Summarise this RPG session excerpt in 200 words preserving key events, NPC names, locations, and mechanical outcomes"*). Prepend as `[Session Summary — Earlier Events]`.
+Sliding window, counted in messages (`session.gmHistoryWindowSize`, default 100). Every tool call and every tool result is a message, so a combat turn adds far more than a quiet one: 100 messages is roughly 18 combat turns.
+
+When a turn finishes and the history is over the window, the GM model summarises the older half in the background, while the players decide what to do next. The split point never separates a `tool_use` from its `tool_result`. The request runs over a copy of the history (`thinkOver`) with tools disabled, so the live history keeps its place and the cached prompt prefix is reused. It asks for a continuity summary (established facts, chronological event log, current state; under 2,500 words) and states what happened, not what the rules say.
+
+The next turn waits for the summary only if it has not finished. It then replaces the summarised messages with one `[Session Summary — earlier events]` message ahead of the remaining half. If the summary is incomplete or fails, the full history is kept and the attempt repeats after the next turn. If the history no longer starts with the summarised messages, the summary is discarded. The end-of-session writeup is rebuilt from the full turn transcript in the database, so it is unaffected.
 
 #### End-of-Session Writeup
 
@@ -1845,7 +1849,7 @@ llm:
 session:
   maxToolCallsPerTurn: 10
   maxNpcAgentsPerTurn: 3         # max query_npc calls per turn; excess NPCs voiced by GM directly
-  gmHistoryWindowSize: 20
+  gmHistoryWindowSize: 100
   rulesContextLimit: 80000
 
 wiki:
@@ -2007,7 +2011,7 @@ interface CampaignConfig {
 14. **Session Coordinator** — full tool dispatch loop; `maxNpcAgentsPerTurn` enforcement; `maxToolCallsPerTurn` with hard `tools:[]` retry; `max_tokens` handling; NPC scope enforcement; player turn integration test.
 15. **REST API** — auth middleware; all endpoints; `activeSessionWarning` on mid-session rules reload; error responses.
 16. **Session lifecycle integration test** — full start→turns→resume→end; verify correct session end order (retire → recap → mark incorporated); verify recap operator items section.
-17. **History summarisation** — GM sliding window; test beyond `gmHistoryWindowSize`.
+17. **History summarisation** — GM sliding window; test beyond `gmHistoryWindowSize`: the summary starts in the background after the turn that passes the window, and is applied at the start of the next turn.
 18. **Rules vector retrieval (optional)** — activate when corpus > `rulesContextLimit`.
 
 ---

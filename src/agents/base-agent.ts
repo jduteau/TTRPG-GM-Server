@@ -43,8 +43,21 @@ export abstract class BaseAgent {
    * @param onTextDelta     Streaming callback for text tokens.
    */
   async think(overrideTools?: LLMTool[], onTextDelta?: (delta: string) => void): Promise<LLMResponse> {
+    return this.thinkOver(this.history, overrideTools, onTextDelta);
+  }
+
+  /**
+   * Like think(), but over the given messages instead of the agent's history, which it
+   * leaves untouched. Safe to run while the history is changing, so a side task (such as
+   * summarising the older half) can run in the background.
+   */
+  async thinkOver(
+    messages: LLMMessage[],
+    overrideTools?: LLMTool[],
+    onTextDelta?: (delta: string) => void,
+  ): Promise<LLMResponse> {
     const request: LLMRequest = {
-      messages: this.history,
+      messages,
       tools: overrideTools ?? this.tools,
       maxTokens: this.maxTokens,
       systemPrompt: this.systemPrompt,

@@ -285,11 +285,11 @@ describe('Session Lifecycle', () => {
 
   // ── History summarisation (Spec §16 step 17) ─────────────────────────────
 
-  it('history is summarised when gmHistoryWindowSize is exceeded', async () => {
-    // Set window size to 4 messages. After startSession: 2 messages.
-    // After turn 1: 4 messages. After turn 2: 6 messages.
-    // Turn 3 triggers summarisation (6 > 4).
-    const summaryText = '[Session Summary — earlier events]\nThe party investigated the market.';
+  it('history is summarised in the background once gmHistoryWindowSize is exceeded', async () => {
+    // Window of 4 messages. After startSession: 2 messages; after turn 1: 4; after turn 2: 6.
+    // Turn 2 leaves 6 > 4, so a summary starts in the background right after it.
+    // The next turn waits for it, applies it, then plays on the shortened history.
+    const summaryText = 'The party investigated the market.';
 
     const env = buildTestEnv(
       [
@@ -297,9 +297,9 @@ describe('Session Lifecycle', () => {
         textResp('You are in the market.'), // opening (history: 2 msgs)
         textResp('You see a shadow.'), // turn 1 (history: 4 msgs after)
         textResp('The shadow moves.'), // turn 2 (history: 6 msgs after)
-        // turn 3 triggers summarisation:
-        textResp(summaryText), // summarise() call
-        textResp('The shadow disappears.'), // turn 3 narrative after summary
+        textResp(summaryText), // background summary, started after turn 2
+        textResp('The shadow disappears.'), // turn 3 narrative, after the summary is applied
+        textResp('A second summary.'), // background summary after turn 3 (history is long again)
       ],
       { gmHistoryWindowSize: 4 },
     );
@@ -308,19 +308,22 @@ describe('Session Lifecycle', () => {
     const { sessionId } = await env.coordinator.startSession('c1');
     await env.coordinator.submitTurn(sessionId, 'Turn 1');
     await env.coordinator.submitTurn(sessionId, 'Turn 2');
-    await env.coordinator.submitTurn(sessionId, 'Turn 3'); // triggers summarisation
+    await env.coordinator.submitTurn(sessionId, 'Turn 3');
 
-    // Six provider calls should have happened (rules + opening + t1 + t2 + summary + t3)
-    expect((env.provider.complete as jest.Mock).mock.calls).toHaveLength(6);
+    const calls = (env.provider.complete as jest.Mock).mock.calls;
+    expect(calls).toHaveLength(7);
 
-    // After summarisation, the session state history should be shorter than before summarisation.
-    // Summarisation compresses 6→4, then T3 adds 2 making it 6 again.
-    // But turnCount should reflect all 3 turns.
-    const state = env.sessionRepo.loadState(sessionId);
-    expect(state!.turnCount).toBe(3);
-    // The 6 provider calls confirm summarisation happened (rules+opening+T1+T2+summary+T3)
-    // If no summary: only 5 calls (rules+opening+T1+T2+T3). 6 calls = summary occurred.
-    expect((env.provider.complete as jest.Mock).mock.calls).toHaveLength(6);
+    // The summary call saw the older messages plus the archivist prompt, and no tools.
+    const summaryRequest = calls[4][0];
+    expect(summaryRequest.tools).toEqual([]);
+    expect(JSON.stringify(summaryRequest.messages.at(-1))).toContain('continuity archivist');
+
+    // Turn 3 started from the summary, not from the raw opening.
+    const turn3Request = calls[5][0];
+    expect(String(turn3Request.messages[0].content)).toContain('[Session Summary — earlier events]');
+    expect(String(turn3Request.messages[0].content)).toContain(summaryText);
+
+    expect(env.sessionRepo.loadState(sessionId)!.turnCount).toBe(3);
   });
 
   // ── Full flow integration ────────────────────────────────────────────────
