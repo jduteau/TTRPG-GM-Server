@@ -59,6 +59,33 @@ describe('DiceRoller', () => {
       });
     });
 
+    describe('multiplier *K', () => {
+      it('multiplies the total: 1d3*10 is 10, 20 or 30', () => {
+        for (let i = 0; i < 50; i++) {
+          const result = roll('1d3*10');
+          expect([10, 20, 30]).toContain(result.total);
+          expect(result.rolls).toHaveLength(1);
+          expect(result.total).toBe(result.rolls[0]! * 10);
+          expect(result.multiplier).toBe(10);
+        }
+      });
+
+      it('applies the multiplier after the modifier: 1d4+4x10', () => {
+        const result = roll('1d4+4x10', () => 3);
+        expect(result.modifier).toBe(4);
+        expect(result.total).toBe(70);
+      });
+
+      it('leaves multiplier unset when there is none', () => {
+        expect(roll('1d6').multiplier).toBeUndefined();
+      });
+
+      it('rejects other arithmetic', () => {
+        expect(() => roll('1d3/2')).toThrow(DiceRollerError);
+        expect(() => roll('2*1d6')).toThrow(DiceRollerError);
+      });
+    });
+
     describe('keep highest kHn', () => {
       it('4d6kH3 keeps 3 highest and sums them', () => {
         const result = roll('4d6kH3');

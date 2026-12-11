@@ -9,14 +9,16 @@ import { RollDiceInput, RollDiceOutput } from '../types';
  *   NdXkHn       — keep highest n dice (case-insensitive)
  *   NdXkLn       — keep lowest n dice (case-insensitive)
  *   NdX!         — exploding dice (reroll and add if max result)
+ *   ...*K        — multiply the whole result (dice and modifier) by K; "x" also works.
+ *                  OSRIC distances are written this way: 1d3*10, (1d4+4)*10 as 1d4+4*10.
  *
  * Uses crypto.randomInt for cryptographically secure random numbers.
  */
 
-// Matches: <count>d<sides>[kH<keep> | kL<keep> | !][+<mod> | -<mod>]
-// Examples: 1d20, 2d6+3, 4d6kH3, 1d8!, 3d6-1, 2d10kL1
+// Matches: <count>d<sides>[kH<keep> | kL<keep> | !][+<mod> | -<mod>][*<mult> | x<mult>]
+// Examples: 1d20, 2d6+3, 4d6kH3, 1d8!, 3d6-1, 2d10kL1, 1d3*10, 1d4+4x10
 const DICE_REGEX =
-  /^(\d+)d(\d+)(kh(\d+)|kl(\d+)|!)?([+-]\d+)?$/i;
+  /^(\d+)d(\d+)(kh(\d+)|kl(\d+)|!)?([+-]\d+)?(?:[*x×](\d+))?$/i;
 
 const MAX_DICE = 100;
 const MAX_SIDES = 10_000;
@@ -47,7 +49,8 @@ export function roll(expression: string, rollOneDie: DieRoller = secureDie): Rol
   if (!match) {
     throw new DiceRollerError(
       `Invalid dice expression: "${expression}". ` +
-        `Supported formats: NdX, NdX+M, NdX-M, NdXkHn, NdXkLn, NdX!`
+        `Supported formats: NdX, NdX+M, NdX-M, NdXkHn, NdXkLn, NdX!, and any of these followed by *K ` +
+        `(e.g. 1d3*10). Other arithmetic is not supported: roll the dice, then work out the rest yourself.`
     );
   }
 
@@ -57,6 +60,7 @@ export function roll(expression: string, rollOneDie: DieRoller = secureDie): Rol
   const keepLowStr = match[5];
   const exploding = match[3] === '!';
   const modStr = match[6];
+  const multiplier = match[7] !== undefined ? parseInt(match[7], 10) : undefined;
 
   if (count < 1 || count > MAX_DICE) {
     throw new DiceRollerError(
@@ -114,12 +118,13 @@ export function roll(expression: string, rollOneDie: DieRoller = secureDie): Rol
 
   const modifier = modStr ? parseInt(modStr, 10) : 0;
   const diceSum = keptRolls.reduce((sum, r) => sum + r, 0);
-  const total = diceSum + modifier;
+  const total = (diceSum + modifier) * (multiplier ?? 1);
 
   return {
     expression,
     rolls,    // all rolled dice (before keep filter)
     modifier,
+    ...(multiplier !== undefined ? { multiplier } : {}),
     total,
   };
 }

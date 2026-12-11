@@ -21,7 +21,7 @@ const rollDiceTool: LLMTool = {
       expression: {
         type: 'string',
         description:
-          "Dice expression e.g. '2d6', '1d20+5', '4d6kh3' (keep highest 3), '1d8!' (exploding)",
+          "Dice expression e.g. '2d6', '1d20+5', '4d6kh3' (keep highest 3), '1d8!' (exploding), '1d3*10' (multiply the total). Nothing else is parsed: an invalid expression returns an error and is not rolled.",
       },
       reason: {
         type: 'string',

@@ -484,16 +484,9 @@ export class SessionCoordinator {
     rollCollector?: RollSummary[],
     turnId?: string,
   ): Promise<RollDiceOutput> {
-    let result: RollDiceOutput;
-    try {
-      result = roll(input.expression, this.dieRoller);
-    } catch {
-      console.warn(
-        `[SessionCoordinator] roll() failed for "${input.expression}", using Math.random fallback`,
-      );
-      const fallback = Math.floor(Math.random() * 20) + 1;
-      result = { expression: input.expression, rolls: [fallback], modifier: 0, total: fallback, reason: input.reason };
-    }
+    // An expression the roller cannot parse throws. The tool dispatcher returns that error
+    // to the model so it can retry; a made-up substitute roll would be recorded as real.
+    const result: RollDiceOutput = { ...roll(input.expression, this.dieRoller), reason: input.reason };
     this.recordRoll(result, input, sessionId, agentId, campaignId, rollCollector, turnId);
     return result;
   }

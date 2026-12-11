@@ -242,6 +242,8 @@ export interface RollDiceOutput {
   expression: string;
   rolls: number[];
   modifier: number;
+  /** Set when the expression ends in *K: the total is (dice + modifier) * multiplier. */
+  multiplier?: number;
   total: number;
   reason?: string;
 }

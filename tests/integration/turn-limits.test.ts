@@ -84,3 +84,27 @@ describe('history summary', () => {
     expect(history).toContain('first action');
   });
 });
+
+describe('roll_dice with an expression the roller cannot parse', () => {
+  it('returns the error to the GM and records no roll', async () => {
+    const { env, sessionId } = await startedSession([
+      toolUseResp('t1', 'roll_dice', { expression: '1d3/2', reason: 'bad' }),
+      textResp('Retrying.'),
+    ]);
+    const segments: TurnSegment[] = [];
+    await env.coordinator.submitTurn(sessionId, 'go', (s) => segments.push(s));
+
+    // The tool result the GM saw on its next call holds the error, not a number.
+    const calls = (env.provider.complete as jest.Mock).mock.calls as Array<[LLMRequest]>;
+    const resultText = JSON.stringify(
+      calls[calls.length - 1][0].messages.filter(
+        (m) => Array.isArray(m.content) && m.content.some((b) => b.type === 'tool_result'),
+      ),
+    );
+    expect(resultText).toContain('Invalid dice expression');
+    expect(resultText).not.toContain('"total"');
+
+    // No substitute roll reached the player or the roll log.
+    expect(segments.some((s) => s.type === 'roll')).toBe(false);
+  });
+});
