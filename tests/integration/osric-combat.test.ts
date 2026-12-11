@@ -8,7 +8,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { LLMRequest, LLMResponse, TurnSegment } from '../../src/types';
 import { WikiIndex } from '../../src/wiki/wiki-index';
-import { FIXTURE_VAULT, buildTestEnv, makeCampaign, textResp, toolUseResp } from './helpers';
+import { FIXTURE_VAULT, buildTestEnv, makeCampaign, textResp, toolUseResp, writeupJson } from './helpers';
 
 const HILDE = `---
 type: entity
@@ -83,9 +83,9 @@ const round1: LLMResponse = toolUseResp('a1', 'resolve_attack', {
   ],
 });
 
-async function playRound(faces: number[]) {
+async function playRound(faces: number[], after: LLMResponse[] = []) {
   const env = buildTestEnv(
-    [textResp('Opening.'), registerGoblins, round1, textResp('Hilde smashes the goblin.')],
+    [textResp('Opening.'), registerGoblins, round1, textResp('Hilde smashes the goblin.'), ...after],
     { maxToolCallsPerTurn: 1 },
     { dieRoller: fixedDice(faces) },
   );
@@ -141,5 +141,14 @@ describe('an OSRIC round through the coordinator', () => {
       { expression: '1d6+1', total: 5 },
       { expression: '1d20', total: 15 },
     ]);
+  });
+
+  it('lists the HP change under Sheet Updates in the recap', async () => {
+    // Goblin 2 rolls 18 (hits AC 3) for 3 damage: Hilde 8 → 5.
+    const { env, sessionId } = await playRound([12, 4, 18, 3], [textResp(writeupJson('x'))]);
+    const { recapMarkdown } = await env.coordinator.endSession(sessionId);
+    expect(recapMarkdown).toContain('## Sheet Updates');
+    expect(recapMarkdown).toContain('hp_current: 5    # was 8');
+    expect(recapMarkdown).not.toContain('hp_max:');
   });
 });

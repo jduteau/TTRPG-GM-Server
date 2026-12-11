@@ -28,6 +28,10 @@ export interface RecapInput {
   partyLineTemplate: string;
   statePageTemplate: string;
   statePageBlock?: string;
+  /** State page values from the tracker (Masks team_pool), for the state page template. */
+  pageFields?: Record<string, unknown>;
+  /** Sheet fields whose tracked value changed during the session. */
+  sheetUpdates?: SheetUpdate[];
   config?: {
     includeSummary?: boolean;
     includeNarrative?: boolean;
@@ -42,6 +46,12 @@ export interface RecapInput {
     includeDiceRollSummary?: boolean;
     includeRawTranscript?: boolean;
   };
+}
+
+export interface SheetUpdate {
+  name: string;
+  wikiPath: string;
+  changes: Array<{ field: string; from: unknown; to: unknown }>;
 }
 
 /**
@@ -84,6 +94,8 @@ export function generateRecap(input: RecapInput): string {
     sections.push(buildWorldStateChanges(input.writeup.worldStateChanges));
   if (cfg.includePartyStatus !== false)
     sections.push(buildPartyStatus(input.writeup, input.pcState));
+  if (cfg.includePartyStatus !== false && input.sheetUpdates?.some((u) => u.changes.length > 0))
+    sections.push(buildSheetUpdates(input.sheetUpdates));
   if (cfg.includeNpcUpdates !== false)
     sections.push(buildNpcUpdates(input.writeup, input.npcMemories, input.sessionNumber));
   if (cfg.includeQuestProgress !== false)
@@ -163,6 +175,24 @@ function buildPartyStatus(
     '|-----------|--------------|----------|-------|',
     ...rows,
   ].join('\n');
+}
+
+function yamlValue(v: unknown): string {
+  if (Array.isArray(v)) return v.length ? `[${v.map(String).join(', ')}]` : '[]';
+  return String(v ?? '');
+}
+
+function buildSheetUpdates(updates: SheetUpdate[]): string {
+  const lines = [
+    '## Sheet Updates',
+    '*(Values the tracker changed this session. Copy them into each sheet\'s frontmatter.)*',
+  ];
+  for (const u of updates.filter((x) => x.changes.length > 0)) {
+    lines.push('', `### [[${u.wikiPath}|${u.name}]]`, '```yaml');
+    for (const c of u.changes) lines.push(`${c.field}: ${yamlValue(c.to)}    # was ${yamlValue(c.from)}`);
+    lines.push('```');
+  }
+  return lines.join('\n');
 }
 
 function buildNpcUpdates(
@@ -313,6 +343,7 @@ function buildStatePageContent(input: RecapInput): string {
   const lastSession = `Session ${input.sessionNumber}`;
 
   return applyTemplate(input.statePageTemplate, {
+    ...input.pageFields,
     partyLines,
     location: location ?? '',
     situation: situation ?? '',

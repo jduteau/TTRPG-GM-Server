@@ -4,5 +4,7 @@
  */
 import { registerRulesModule } from './registry';
 import { createOsricModule } from './osric';
+import { createMasksModule } from './masks';
 
 registerRulesModule('osricv3', createOsricModule);
+registerRulesModule('masks', createMasksModule);

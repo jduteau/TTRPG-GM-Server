@@ -114,6 +114,15 @@ export function createOsricModule(rulesDir: string): RulesModule {
     onChange: hpRules,
     tools: () => [resolveAttackTool(tables), savingThrowTool(tables), useAbilityTool()],
     promptNotes: OSRIC_PROMPT_NOTES,
+    seededOpening:
+      'A new session is beginning. HP, AC and weapons are already recorded from the character ' +
+      "sheets (see Tracked state). First record each PC's memorised spells and other limited " +
+      'resources with update_party_state, from their sheets and the state page. Then greet the ' +
+      'player and set the scene.',
+    sheetFields(entity) {
+      const hp = entity.counters.hp;
+      return hp ? { hp_current: hp.current, ...(hp.max !== undefined ? { hp_max: hp.max } : {}) } : {};
+    },
     seed(pcs: PcSnapshot[], state: StateStore): string[] {
       const problems: string[] = [];
       for (const pc of pcs) {

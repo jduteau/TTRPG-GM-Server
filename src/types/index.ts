@@ -221,6 +221,8 @@ export interface SessionBriefing {
   activeThreads: WikiPage[];
   lastSessionPage: WikiPage | null;
   partyMembers: PcSnapshot[];
+  /** The state page's frontmatter (situation, location, Masks team_pool). */
+  stateFields?: Record<string, unknown>;
   suggestedPrewarms: string[];
   rawPages: WikiPage[];
 }

@@ -19,7 +19,7 @@ export interface ReferenceEntry {
 }
 
 export interface ReferenceFile {
-  kind: 'spells' | 'monsters' | 'magic-items';
+  kind: 'spells' | 'monsters' | 'magic-items' | 'moves';
   source: string;
   generatedAt: string;
   entries: ReferenceEntry[];
@@ -37,6 +37,8 @@ const MAX_MATCHES = 3;
 
 function normalise(s: string): string {
   return s
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '') // Protégé → Protege
     .toLowerCase()
     .replace(/[’']/g, '')
     .replace(/[^a-z0-9]+/g, ' ')

@@ -1,15 +1,14 @@
 # Default campaign templates for Masks: A New Generation.
 #
 # statePageTemplate — full content for Wiki/State/Current-Session.md.
-#   Auto-filled variables: {partyLines}, {location}, {situation}, {threads}, {lastSession}
-#
-#   Sections that require manual GM update after each session:
-#     Labels (snapshot) — Freak/Danger/Savior/Superior/Mundane per PC
-#     Active Influence   — who holds influence over whom
+#   Auto-filled variables: {partyLines}, {location}, {situation}, {threads}, {lastSession},
+#   and from the tracker: {team_pool}, {labels} (one line per hero), {influence}.
+#   team_pool is read back at the next session start (plus the start of session move).
 #
 # partyLineTemplate — one line per PC, expanded into {partyLines}.
 #   Auto-filled: {name}, {wikiPath}
-#   From PC page frontmatter: {playbook}, {conditions}, {potential}
+#   From PC page frontmatter: {playbook}
+#   From the tracker: {conditions}, {potential}, {labels}
 
 statePageTemplate: |
   ---
@@ -18,16 +17,19 @@ statePageTemplate: |
   gm_only: true
   situation: {situation}
   location: {location}
+  team_pool: {team_pool}
   ---
 
   Team:
   {partyLines}
 
+  Team pool: {team_pool}
+
   Labels (snapshot):
-  *(update manually — Freak | Danger | Savior | Superior | Mundane)*
+  {labels}
 
   Active Influence:
-  *(update manually)*
+  {influence}
 
   Location: [[{location}]]
 

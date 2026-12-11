@@ -263,6 +263,39 @@ describe('RecapGenerator', () => {
       expect(out).toContain('- Michael: sheet AC is 9, but the parts come to 10 (No armour 10).');
     });
 
+    it('lists sheet updates from the tracker and fills state page fields', () => {
+      const out = generateRecap(
+        makeInput({
+          sheetUpdates: [
+            {
+              name: 'Glitch',
+              wikiPath: 'Wiki/PCs/Glitch',
+              changes: [
+                { field: 'label_savior', from: -1, to: '0' },
+                { field: 'condition_angry', from: false, to: true },
+                { field: 'influence_held_by', from: ['Cinder'], to: ['Cinder', 'Vigil'] },
+              ],
+            },
+            { name: 'Vigil', wikiPath: 'Wiki/PCs/Vigil', changes: [] },
+          ],
+          pageFields: { team_pool: 3 },
+          statePageTemplate: '---\nteam_pool: {team_pool}\n---\n{partyLines}',
+        }),
+      );
+      expect(out).toContain('## Sheet Updates');
+      expect(out).toContain(
+        '### [[Wiki/PCs/Glitch|Glitch]]\n```yaml\nlabel_savior: 0    # was -1\ncondition_angry: true    # was false\n' +
+          'influence_held_by: [Cinder, Vigil]    # was [Cinder]\n```',
+      );
+      expect(out).not.toContain('[[Wiki/PCs/Vigil|Vigil]]\n```yaml');
+      expect(out).toContain('team_pool: 3');
+    });
+
+    it('leaves out sheet updates when nothing changed', () => {
+      const out = generateRecap(makeInput({ sheetUpdates: [{ name: 'Vigil', wikiPath: 'Wiki/PCs/Vigil', changes: [] }] }));
+      expect(out).not.toContain('## Sheet Updates');
+    });
+
     it('includes ambiguity type in rules table', () => {
       const items: PendingOperatorItem[] = [
         {

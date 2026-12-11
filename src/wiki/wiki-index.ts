@@ -293,6 +293,7 @@ export class WikiIndex {
       activeThreads,
       lastSessionPage,
       partyMembers,
+      stateFields: { ...statePage.frontmatter },
       suggestedPrewarms,
       rawPages: allRawPages,
     };

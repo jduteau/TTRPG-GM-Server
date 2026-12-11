@@ -114,7 +114,21 @@ export interface RulesModule {
    * Fills the tracker from the PC sheets at session start. Returns problems found on
    * the sheets (AC parts that don't add up), for the operator.
    */
-  seed?(pcs: PcSnapshot[], state: StateStore): string[] | void;
+  seed?(pcs: PcSnapshot[], state: StateStore, page?: Record<string, unknown>): string[] | void;
+  /**
+   * A tracked character's current values under the sheet's own frontmatter names
+   * (OSRIC hp_current; Masks label_danger, condition_afraid), plus any display fields
+   * the campaign's party line uses ({conditions}). They fill the party line and the
+   * recap's sheet updates, so the wiki can be brought up to date by hand.
+   */
+  sheetFields?(entity: TrackedEntity, state: StateStore): Record<string, unknown>;
+  /**
+   * Values for the state page (Masks team_pool, the Labels snapshot), filled into the
+   * campaign's state page template. `page` holds the state page's frontmatter.
+   */
+  pageFields?(state: StateStore): Record<string, unknown>;
+  /** The opening instruction when seed() has filled the tracker from the sheets. */
+  seededOpening?: string;
   /** Extra prompt text explaining the module's tools, appended to the GM prompt. */
   promptNotes?: string;
 }

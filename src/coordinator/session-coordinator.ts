@@ -60,7 +60,7 @@ import { CampaignRepository } from '../persistence/repositories/campaign.repo';
 import { SessionRepository } from '../persistence/repositories/session.repo';
 import { NpcRepository, NpcRecord } from '../persistence/repositories/npc.repo';
 import { NpcMemoryRepository } from '../persistence/repositories/npc-memory.repo';
-import { generateRecap } from '../recap/recap-generator';
+import { generateRecap, SheetUpdate } from '../recap/recap-generator';
 import { logger } from '../logger';
 
 // ── Per-session in-memory runtime ────────────────────────────────────────────
@@ -138,6 +138,16 @@ export interface SessionCoordinatorDeps {
  * maxToolCallsPerTurn (default 10): on limit, inject system message and disable tools.
  * maxNpcAgentsPerTurn (default 3): excess query_npc calls receive busy message.
  */
+/** Sheet and tracked values compare equal when they mean the same: +1 and 1, lists in any order. */
+function sameSheetValue(a: unknown, b: unknown): boolean {
+  const norm = (v: unknown): string => {
+    if (Array.isArray(v)) return v.map((x) => String(x).trim().toLowerCase()).sort().join('|');
+    if (typeof v === 'string' && /^[+-]?\d+(\.\d+)?$/.test(v.trim())) return String(Number(v));
+    return String(v ?? '').trim().toLowerCase();
+  };
+  return norm(a) === norm(b);
+}
+
 export class SessionCoordinator {
   private readonly config: AppConfig;
   private readonly wikiIndexes: Map<string, WikiIndex>;
@@ -299,7 +309,36 @@ export class SessionCoordinator {
     return fs.existsSync(file) ? fs.readFileSync(file, 'utf-8').trim() : '';
   }
 
-  private buildWorldContext(briefing: SessionBriefing, campaignConfig: CampaignConfig): string {
+  /**
+   * For the recap: each PC with tracked values on top of the sheet (for the state page
+   * template), the sheet fields that changed, and the module's state page values.
+   */
+  private static trackedRecapFields(runtime: SessionRuntime): {
+    pcState: Record<string, PcSnapshot>;
+    sheetUpdates: SheetUpdate[];
+    pageFields: Record<string, unknown>;
+  } {
+    const rules = runtime.rules;
+    const pcState: Record<string, PcSnapshot> = {};
+    const sheetUpdates: SheetUpdate[] = [];
+    for (const [key, pc] of Object.entries(runtime.pcStateJson)) {
+      const fields = SessionCoordinator.liveFields(pc, rules);
+      pcState[key] = { ...pc, fields };
+      const changes = Object.keys(pc.fields)
+        .filter((f) => f in fields && !sameSheetValue(pc.fields[f], fields[f]))
+        .map((f) => ({ field: f, from: pc.fields[f], to: fields[f] }));
+      sheetUpdates.push({ name: pc.name, wikiPath: pc.wikiPath, changes });
+    }
+    return { pcState, sheetUpdates, pageFields: rules.module.pageFields?.(rules.state) ?? {} };
+  }
+
+  /** A PC's sheet fields with the tracker's current values on top. */
+  private static liveFields(pc: PcSnapshot, rules?: RulesRuntime): Record<string, unknown> {
+    const entity = rules?.module.sheetFields ? rules.state.find(pc.name).entity : undefined;
+    return { ...pc.fields, ...(entity ? rules!.module.sheetFields!(entity, rules!.state) : {}) };
+  }
+
+  private buildWorldContext(briefing: SessionBriefing, campaignConfig: CampaignConfig, rules?: RulesRuntime): string {
     if (briefing.situation.startsWith('[Warning:')) {
       return briefing.situation;
     }
@@ -319,7 +358,7 @@ export class SessionCoordinator {
         const line = SessionCoordinator.applyTemplate(campaignConfig.partyLineTemplate, {
           wikiPath: pc.wikiPath,
           name: pc.name,
-          ...pc.fields,
+          ...SessionCoordinator.liveFields(pc, rules),
         });
         lines.push(`- ${line}`);
       }
@@ -1317,13 +1356,17 @@ Do not restate rules, spell, monster or table text, even in short form: the GM l
       const briefing = wikiIndex.sessionBriefing({
         statePagePath: STATE_PAGE_PATH,
       });
+      // Rules module and tracker first: the party lines show tracked values.
+      const rulesDir = this.resolveRulesDir(campaign);
+      const rules = this.loadRules(rulesDir);
+      const sheetProblems = rules.module.seed?.(briefing.partyMembers, rules.state, briefing.stateFields) ?? [];
+      for (const problem of sheetProblems) logger.warn(`[Coordinator] sheet check: ${problem}`);
       const worldContext = this.withCommonKnowledge(
-        this.buildWorldContext(briefing, campaign.configJson),
+        this.buildWorldContext(briefing, campaign.configJson, rules),
         campaignId,
       );
 
       // Create rules agent
-      const rulesDir = this.resolveRulesDir(campaign);
       const rulesProvider = this.createProvider(this.config.llm.agents.rules);
       const rulesAgent = await RulesAgent.create(rulesProvider, rulesDir, {
         gameSystem: campaign.rulesSystem,
@@ -1334,9 +1377,6 @@ Do not restate rules, spell, monster or table text, even in short form: the GM l
         this.loadCoreRules(rulesDir) || (await rulesAgent.generateSessionSummary());
 
       // Create GM agent
-      const rules = this.loadRules(rulesDir);
-      const sheetProblems = rules.module.seed?.(briefing.partyMembers, rules.state) ?? [];
-      for (const problem of sheetProblems) logger.warn(`[Coordinator] sheet check: ${problem}`);
       const gmProvider = this.createProvider();
       const gmAgent = new GmAgent(gmProvider, {
         rulesTools: [...rules.tools.values()].map((t) => t.definition),
@@ -1399,11 +1439,8 @@ Do not restate rules, spell, monster or table text, even in short form: the GM l
 
       const openingSegments: TurnSegment[] = [];
       const { narrative } = await this.runGmTurn(
-        runtime.rules.state.size > 0
-          ? 'A new session is beginning. HP, AC and weapons are already recorded from the character ' +
-              'sheets (see Tracked state). First record each PC\'s memorised spells and other limited ' +
-              'resources with update_party_state, from their sheets and the state page. Then greet the ' +
-              'player and set the scene.'
+        runtime.rules.state.size > 0 && runtime.rules.module.seededOpening
+          ? runtime.rules.module.seededOpening
           : 'A new session is beginning. First record every PC with update_party_state: current HP, ' +
               'spells memorised and other limited resources, taken from their character sheets and the ' +
               'state page. Then greet the player and set the scene.',
@@ -1470,13 +1507,14 @@ Do not restate rules, spell, monster or table text, even in short form: the GM l
     const briefing = wikiIndex.sessionBriefing({
       statePagePath: STATE_PAGE_PATH,
     });
+    const rulesDir = this.resolveRulesDir(campaign);
+    const rules = this.loadRules(rulesDir, state.partyState);
     const worldContext = this.withCommonKnowledge(
-      this.buildWorldContext(briefing, campaign.configJson),
+      this.buildWorldContext(briefing, campaign.configJson, rules),
       state.campaignId,
     );
 
     // Recreate rules agent
-    const rulesDir = this.resolveRulesDir(campaign);
     const rulesProvider = this.createProvider(this.config.llm.agents.rules);
     const rulesAgent = await RulesAgent.create(rulesProvider, rulesDir, {
       gameSystem: campaign.rulesSystem,
@@ -1487,7 +1525,6 @@ Do not restate rules, spell, monster or table text, even in short form: the GM l
       this.loadCoreRules(rulesDir) || (await rulesAgent.generateSessionSummary());
 
     // Recreate GM agent with restored history
-    const rules = this.loadRules(rulesDir, state.partyState);
     const gmProvider = this.createProvider();
     const gmAgent = new GmAgent(gmProvider, {
       rulesTools: [...rules.tools.values()].map((t) => t.definition),
@@ -1872,7 +1909,7 @@ Do not restate rules, spell, monster or table text, even in short form: the GM l
       npcMemories,
       diceRolls,
       turns,
-      pcState: runtime.pcStateJson,
+      ...SessionCoordinator.trackedRecapFields(runtime),
       pendingOperatorItems: writeup.pendingOperatorItems,
       partyLineTemplate: campaign?.configJson.partyLineTemplate ?? '',
       statePageTemplate: campaign?.configJson.statePageTemplate ?? '',
