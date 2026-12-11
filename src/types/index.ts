@@ -529,6 +529,8 @@ export interface WikiIndexStats {
   pageCount: number;
   lastIndexed: string;
   vaultPath: string;
+  /** The wiki branch read, when the campaign syncs from GitHub. */
+  branch?: string;
 }
 
 export interface SessionStartResult {

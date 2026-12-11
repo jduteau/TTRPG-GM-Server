@@ -9,50 +9,54 @@ const REPO_RE = /^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/;
 const BRANCH_RE = /^[a-zA-Z0-9/_.-]+$/;
 
 /**
- * Clones or pulls an Obsidian vault from a GitHub repository into a local path.
+ * Clones or updates an Obsidian vault from a GitHub repository into a local path.
  *
- * - First call: `git clone --depth=1`
- * - Subsequent calls: `git pull`
+ * - First call: a shallow clone of the branch.
+ * - Later calls: fetch the branch and reset the copy to it. The server never writes to the
+ *   wiki, so the local copy is only a mirror: this follows a changed branch setting, and a
+ *   branch that was rebased or force-pushed, where `git pull` would merge or fail.
  * - Uses `execFileSync` (not `execSync`) so arguments are never shell-interpreted.
  * - The GitHub token, if provided, is read from the `GITHUB_TOKEN` environment variable.
  *   It is never accepted from user-supplied request data.
  *
  * @param repo      GitHub repository in "owner/repo" format.
- * @param localPath Absolute path to clone/pull into.
+ * @param localPath Absolute path to clone into.
  * @param branch    Branch or tag to track (default: "master").
  */
 export function syncFromGitHub(repo: string, localPath: string, branch = 'master'): void {
   if (!REPO_RE.test(repo)) {
     throw new Error(`[github-sync] Invalid repository format: "${repo}". Expected "owner/repo".`);
   }
-  if (!BRANCH_RE.test(branch)) {
-    throw new Error(`[github-sync] Invalid branch name: "${branch}".`);
-  }
-
   const token = process.env['GITHUB_TOKEN'];
   const host = token ? `${token}@github.com` : 'github.com';
-  const remoteUrl = `https://${host}/${repo}.git`;
+  syncVault(`https://${host}/${repo}.git`, localPath, branch, repo);
+}
 
-  const isCloned = fs.existsSync(path.join(localPath, '.git'));
+/** The sync itself, from any git remote (tests use a local repository). */
+export function syncVault(remoteUrl: string, localPath: string, branch = 'master', label = remoteUrl): void {
+  if (!BRANCH_RE.test(branch) || branch.startsWith('-') || branch.includes('..')) {
+    throw new Error(`[github-sync] Invalid branch name: "${branch}".`);
+  }
+  const git = (args: string[]) => execFileSync('git', args, { stdio: 'pipe' });
 
-  if (isCloned) {
-    logger.info(`[github-sync] Pulling latest from ${repo} (branch: ${branch})`);
+  if (fs.existsSync(path.join(localPath, '.git'))) {
+    logger.info(`[github-sync] Updating ${label} to branch ${branch}`);
     try {
-      execFileSync('git', ['-C', localPath, 'pull', 'origin', branch], { stdio: 'pipe' });
+      git(['-C', localPath, 'remote', 'set-url', 'origin', remoteUrl]);
+      git(['-C', localPath, 'fetch', '--depth=1', 'origin', branch]);
+      git(['-C', localPath, 'checkout', '--force', '-B', branch, 'FETCH_HEAD']);
     } catch (err) {
-      throw new Error(`[github-sync] git pull failed for ${repo}: ${(err as Error).message}`);
+      throw new Error(`[github-sync] updating ${label} to branch ${branch} failed: ${(err as Error).message}`);
     }
   } else {
-    logger.info(`[github-sync] Cloning ${repo} (branch: ${branch}) → ${localPath}`);
+    logger.info(`[github-sync] Cloning ${label} (branch: ${branch}) → ${localPath}`);
     fs.mkdirSync(localPath, { recursive: true });
     try {
-      execFileSync('git', ['clone', '--depth=1', '-b', branch, remoteUrl, localPath], {
-        stdio: 'pipe',
-      });
+      git(['clone', '--depth=1', '-b', branch, remoteUrl, localPath]);
     } catch (err) {
-      throw new Error(`[github-sync] git clone failed for ${repo}: ${(err as Error).message}`);
+      throw new Error(`[github-sync] git clone of ${label} (branch ${branch}) failed: ${(err as Error).message}`);
     }
   }
 
-  logger.info(`[github-sync] Vault sync complete for ${repo}`);
+  logger.info(`[github-sync] Vault sync complete for ${label} (branch: ${branch})`);
 }

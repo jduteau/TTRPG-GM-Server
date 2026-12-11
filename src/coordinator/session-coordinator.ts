@@ -22,6 +22,7 @@ import {
   RollDiceOutput,
   RollSummary,
   Session,
+  Campaign,
   SessionBriefing,
   SessionEndResult,
   SessionResumeResult,
@@ -1340,16 +1341,7 @@ Do not restate rules, spell, monster or table text, even in short form: the GM l
 
     try {
       // Reindex wiki
-      let wikiIndex = this.wikiIndexes.get(campaignId);
-      if (!wikiIndex) {
-        const vaultPath = path.join(process.cwd(), 'data', 'vaults', campaignId);
-        const github =
-          campaign.configJson.githubRepo != null
-            ? { githubRepo: campaign.configJson.githubRepo, githubBranch: campaign.configJson.githubBranch }
-            : null;
-        wikiIndex = new WikiIndex(vaultPath, [], github);
-        this.wikiIndexes.set(campaignId, wikiIndex);
-      }
+      const wikiIndex = this.wikiIndexFor(campaign);
       const wikiStats = wikiIndex.rebuild();
 
       // Build world context
@@ -1491,16 +1483,7 @@ Do not restate rules, spell, monster or table text, even in short form: the GM l
     if (!campaign) throw new Error(`Campaign not found: ${state.campaignId}`);
 
     // Reindex wiki
-    let wikiIndex = this.wikiIndexes.get(state.campaignId);
-    if (!wikiIndex) {
-      const vaultPath = path.join(process.cwd(), 'data', 'vaults', state.campaignId);
-      const github =
-        campaign.configJson.githubRepo != null
-          ? { githubRepo: campaign.configJson.githubRepo, githubBranch: campaign.configJson.githubBranch }
-          : null;
-      wikiIndex = new WikiIndex(vaultPath, [], github);
-      this.wikiIndexes.set(state.campaignId, wikiIndex);
-    }
+    const wikiIndex = this.wikiIndexFor(campaign);
     wikiIndex.rebuild();
 
     // Rebuild world context
@@ -1928,11 +1911,33 @@ Do not restate rules, spell, monster or table text, even in short form: the GM l
   }
 
   /**
+   * The campaign's wiki index. A new one is made when there is none yet, or when the
+   * campaign's repository or branch setting changed since it was made.
+   */
+  private wikiIndexFor(campaign: Campaign): WikiIndex {
+    const { githubRepo, githubBranch } = campaign.configJson;
+    const existing = this.wikiIndexes.get(campaign.id);
+    if (existing) {
+      const source = existing.source;
+      // An index made for a local vault (no GitHub: tests, local runs) stays as it is.
+      if (!source) return existing;
+      if (source.githubRepo === githubRepo && (source.githubBranch ?? 'master') === (githubBranch ?? 'master')) return existing;
+      logger.info(`[Coordinator] wiki source for ${campaign.name} changed to ${githubRepo ?? 'none'} ${githubBranch ?? 'master'}`);
+    }
+    const vaultPath = path.join(process.cwd(), 'data', 'vaults', campaign.id);
+    const github = githubRepo != null ? { githubRepo, githubBranch } : null;
+    const index = new WikiIndex(vaultPath, [], github);
+    this.wikiIndexes.set(campaign.id, index);
+    return index;
+  }
+
+  /**
    * Triggers a wiki reindex for a campaign.
    * Spec §6.5.
    */
   reindexWiki(campaignId: string): WikiIndexStats {
-    const wikiIndex = this.wikiIndexes.get(campaignId);
+    const campaign = this.campaignRepo.getById(campaignId);
+    const wikiIndex = this.wikiIndexes.has(campaignId) && campaign ? this.wikiIndexFor(campaign) : undefined;
     if (!wikiIndex) {
       console.warn(`[SessionCoordinator] reindexWiki: no wiki index for campaign ${campaignId}`);
       return { pageCount: 0, lastIndexed: new Date().toISOString(), vaultPath: '' };

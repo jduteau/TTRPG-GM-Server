@@ -35,6 +35,11 @@ export class WikiIndex {
   private readonly github: WikiIndexGitHubOptions | null;
   private lastIndexed: Date | null = null;
 
+  /** The repository and branch this index syncs from (null for a local vault). */
+  get source(): WikiIndexGitHubOptions | null {
+    return this.github;
+  }
+
   constructor(
     vaultPath: string,
     excludePatterns: string[] = [],
@@ -325,6 +330,7 @@ export class WikiIndex {
       pageCount: uniquePaths.size,
       lastIndexed: this.lastIndexed?.toISOString() ?? 'never',
       vaultPath: this.vaultPath,
+      ...(this.github ? { branch: this.github.githubBranch ?? 'master' } : {}),
     };
   }
 
